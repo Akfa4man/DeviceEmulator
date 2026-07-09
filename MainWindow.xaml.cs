@@ -272,6 +272,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ResponseTableGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit || e.Column.DisplayIndex != 0)
+        {
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(
+            new Action(() => RemoveDuplicateResponseRequests(showMessage: true)),
+            DispatcherPriority.Background);
+    }
+
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_isClosing)
@@ -458,6 +470,7 @@ public partial class MainWindow : Window
     {
         ResponseTableGrid.CommitEdit(DataGridEditingUnit.Cell, true);
         ResponseTableGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        RemoveDuplicateResponseRequests(showMessage: false);
 
         var responseTable = ResponseTableRows
             .Select(row => new ResponseTableEntry
@@ -481,6 +494,38 @@ public partial class MainWindow : Window
         }
 
         return responseTable;
+    }
+
+    private void RemoveDuplicateResponseRequests(bool showMessage)
+    {
+        var duplicateGroups = ResponseTableRows
+            .Where(row => !string.IsNullOrEmpty(row.RequestText))
+            .GroupBy(row => row.RequestText, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .ToList();
+
+        if (duplicateGroups.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var group in duplicateGroups)
+        {
+            foreach (var duplicateRow in group.Skip(1))
+            {
+                duplicateRow.RequestText = string.Empty;
+            }
+        }
+
+        if (showMessage)
+        {
+            MessageBox.Show(
+                this,
+                "В таблице уже есть строка с таким запросом. Повторный запрос очищен.",
+                "Дубликат запроса",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private bool DeleteDevicePorts(DeviceViewModel device)
@@ -957,6 +1002,8 @@ public partial class MainWindow : Window
         {
             ResponseTableRows.Add(entry.Clone());
         }
+
+        RemoveDuplicateResponseRequests(showMessage: false);
     }
 
     private void UpdateSerialPanelState()

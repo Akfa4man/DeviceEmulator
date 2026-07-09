@@ -161,17 +161,7 @@ public sealed class TcpDeviceConnection : IDeviceConnection
                         _config.Id,
                         _config.Name);
 
-                    if (!ResponseTableMatcher.TryGetResponse(_config, requestText, out var responseText))
-                    {
-                        _logger.Log(
-                            LogCategory.ConnectionInfo,
-                            "TCP: ответ для запроса не найден, отправка пропущена.",
-                            _config.Id,
-                            _config.Name);
-                        continue;
-                    }
-
-                    var responseBytes = Encoding.UTF8.GetBytes(responseText);
+                    var responseBytes = Encoding.UTF8.GetBytes(ResponseTableMatcher.GetResponse(_config, requestText));
 
                     if (_config.UseSeparateResponseEndpoint)
                     {

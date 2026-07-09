@@ -117,17 +117,7 @@ public sealed class SerialDeviceConnection : IDeviceConnection
                 _config.Id,
                 _config.Name);
 
-            if (!ResponseTableMatcher.TryGetResponse(_config, requestText, out var responseText))
-            {
-                _logger.Log(
-                    LogCategory.ConnectionInfo,
-                    $"{_transportName}: ответ для запроса не найден, отправка пропущена.",
-                    _config.Id,
-                    _config.Name);
-                return;
-            }
-
-            var responseBytes = Encoding.UTF8.GetBytes(responseText);
+            var responseBytes = Encoding.UTF8.GetBytes(ResponseTableMatcher.GetResponse(_config, requestText));
             lock (_writeLock)
             {
                 var targetPort = _responsePort ?? _requestPort;

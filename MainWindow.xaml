@@ -247,7 +247,12 @@
                             <Button Content="-"
                                     Width="28"
                                     Height="24"
+                                    Margin="0,0,8,0"
                                     Click="RemoveResponseTableRow_Click" />
+                            <Button Content="Save"
+                                    Width="58"
+                                    Height="24"
+                                    Click="SaveDevice_Click" />
                         </StackPanel>
                     </Grid>
                     <DataGrid x:Name="ResponseTableGrid"
@@ -260,7 +265,8 @@
                               MinHeight="120"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto"
                               ScrollViewer.VerticalScrollBarVisibility="Auto"
-                              EnableRowVirtualization="True">
+                              EnableRowVirtualization="True"
+                              CellEditEnding="ResponseTableGrid_CellEditEnding">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Запрос"
                                                 Binding="{Binding RequestText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
