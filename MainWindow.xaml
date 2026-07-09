@@ -179,7 +179,7 @@
                                Margin="0,3,8,0" />
                     <StackPanel Grid.Column="1">
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBlock Text="Порт: COM" Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="SerialRequestPortTextBox"
                                      Style="{StaticResource EndpointFieldTextBoxStyle}" />
                             <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
@@ -195,7 +195,7 @@
                         <WrapPanel x:Name="VirtualSerialPeerPanel"
                                    Margin="0,7,0,0"
                                    VerticalAlignment="Center">
-                            <TextBlock Text="Порт клиента:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBlock Text="Порт клиента: COM" Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="VirtualSerialPeerPortTextBox"
                                      Style="{StaticResource EndpointFieldTextBoxStyle}" />
                         </WrapPanel>
@@ -253,7 +253,7 @@
                                Margin="0,0,8,0" />
                     <WrapPanel Grid.Column="1"
                                VerticalAlignment="Center">
-                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBlock Text="Порт: COM" Style="{StaticResource EndpointPartLabelStyle}" />
                         <TextBox x:Name="SerialResponsePortTextBox"
                                  Style="{StaticResource EndpointFieldTextBoxStyle}" />
                         <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
