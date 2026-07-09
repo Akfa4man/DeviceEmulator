@@ -521,10 +521,10 @@ public partial class MainWindow : Window
 
     private static string BuildSerialEndpoint(TextBox portTextBox, TextBox baudRateTextBox, string endpointRole)
     {
-        var portName = portTextBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(portName))
+        var portNumber = NormalizeComPortNumber(portTextBox.Text, endpointRole);
+        if (string.IsNullOrWhiteSpace(portNumber))
         {
-            throw new InvalidOperationException($"Укажите COM/USB порт {endpointRole}.");
+            throw new InvalidOperationException($"Укажите номер COM/USB порта {endpointRole}.");
         }
 
         var baudRateText = baudRateTextBox.Text.Trim();
@@ -539,9 +539,31 @@ public partial class MainWindow : Window
             throw new InvalidOperationException($"Скорость COM/USB порта {endpointRole} должна быть положительным числом.");
         }
 
-        var endpoint = $"{portName}:{baudRate}";
+        var endpoint = $"COM{portNumber}:{baudRate}";
         EndpointParser.ParseSerialEndpoint(endpoint);
         return endpoint;
+    }
+
+    private static string NormalizeComPortNumber(string value, string endpointRole)
+    {
+        var text = value.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        if (text.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[3..].Trim();
+        }
+
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var portNumber)
+            || portNumber <= 0)
+        {
+            throw new InvalidOperationException($"COM/USB порт {endpointRole} должен быть положительным числом, например 7.");
+        }
+
+        return portNumber.ToString(CultureInfo.InvariantCulture);
     }
 
     private void UpdateConnectionPanels()
@@ -703,12 +725,12 @@ public partial class MainWindow : Window
         try
         {
             var serialEndpoint = EndpointParser.ParseSerialEndpoint(endpoint);
-            portTextBox.Text = serialEndpoint.PortName;
+            portTextBox.Text = GetComPortNumberForDisplay(serialEndpoint.PortName);
             baudRateTextBox.Text = serialEndpoint.BaudRate.ToString(CultureInfo.InvariantCulture);
         }
         catch
         {
-            portTextBox.Text = endpoint.Trim();
+            portTextBox.Text = GetComPortNumberForDisplay(endpoint);
             baudRateTextBox.Text = "9600";
         }
     }
@@ -718,12 +740,23 @@ public partial class MainWindow : Window
         try
         {
             var serialEndpoint = EndpointParser.ParseSerialEndpoint(endpoint);
-            VirtualSerialPeerPortTextBox.Text = serialEndpoint.PortName;
+            VirtualSerialPeerPortTextBox.Text = GetComPortNumberForDisplay(serialEndpoint.PortName);
         }
         catch
         {
-            VirtualSerialPeerPortTextBox.Text = endpoint.Trim();
+            VirtualSerialPeerPortTextBox.Text = GetComPortNumberForDisplay(endpoint);
         }
+    }
+
+    private static string GetComPortNumberForDisplay(string portName)
+    {
+        var text = portName.Trim();
+        if (text.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
+        {
+            return text[3..].Trim();
+        }
+
+        return text;
     }
 
     private DeviceConnectionType GetSelectedConnectionType()
