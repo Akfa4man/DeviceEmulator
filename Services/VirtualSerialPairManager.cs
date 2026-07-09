@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Ports;
@@ -7,6 +8,8 @@ namespace DeviceEmulator.Services;
 
 public static class VirtualSerialPairManager
 {
+    private const int ErrorElevationRequired = 740;
+    private const int ErrorCancelled = 1223;
     private const int SetupTimeoutMilliseconds = 30000;
     private const int PortAppearanceTimeoutMilliseconds = 5000;
 
@@ -42,6 +45,12 @@ public static class VirtualSerialPairManager
                 config.Name);
             return;
         }
+
+        logger.Log(
+            LogCategory.ConnectionInfo,
+            $"COM: создание виртуальной пары {emulatorEndpoint.PortName} <-> {peerEndpoint.PortName} через com0com. Windows может запросить права администратора.",
+            config.Id,
+            config.Name);
 
         var result = RunSetupcInstall(setupcPath, emulatorEndpoint.PortName, peerEndpoint.PortName);
         if (result.ExitCode != 0)
@@ -127,22 +136,60 @@ public static class VirtualSerialPairManager
 
     private static SetupcResult RunSetupcInstall(string setupcPath, string firstPortName, string secondPortName)
     {
-        var primaryResult = RunSetupc(
-            setupcPath,
+        string[] primaryArguments =
+        [
             "install",
             "0",
             $"PortName={firstPortName}",
-            $"PortName={secondPortName}");
+            $"PortName={secondPortName}"
+        ];
+        string[] fallbackArguments =
+        [
+            "install",
+            $"PortName={firstPortName}",
+            $"PortName={secondPortName}"
+        ];
+
+        var primaryResult = RunSetupc(setupcPath, primaryArguments);
         if (primaryResult.ExitCode == 0)
         {
             return primaryResult;
         }
 
-        var fallbackResult = RunSetupc(
-            setupcPath,
-            "install",
-            $"PortName={firstPortName}",
-            $"PortName={secondPortName}");
+        if (primaryResult.RequiresElevation)
+        {
+            return RunSetupcInstallElevated(setupcPath, primaryArguments, fallbackArguments);
+        }
+
+        var fallbackResult = RunSetupc(setupcPath, fallbackArguments);
+        if (fallbackResult.ExitCode == 0)
+        {
+            return fallbackResult;
+        }
+
+        if (fallbackResult.RequiresElevation)
+        {
+            return RunSetupcInstallElevated(setupcPath, primaryArguments, fallbackArguments);
+        }
+
+        return new SetupcResult(
+            fallbackResult.ExitCode,
+            primaryResult.StandardOutput + Environment.NewLine + fallbackResult.StandardOutput,
+            primaryResult.StandardError + Environment.NewLine + fallbackResult.StandardError);
+    }
+
+    private static SetupcResult RunSetupcInstallElevated(
+        string setupcPath,
+        string[] primaryArguments,
+        string[] fallbackArguments)
+    {
+        var primaryResult = RunSetupcElevated(setupcPath, primaryArguments);
+        if (primaryResult.ExitCode == 0)
+        {
+            return primaryResult;
+        }
+
+        var fallbackResult = RunSetupcElevated(setupcPath, fallbackArguments);
         if (fallbackResult.ExitCode == 0)
         {
             return fallbackResult;
@@ -170,7 +217,19 @@ public static class VirtualSerialPairManager
             process.StartInfo.ArgumentList.Add(argument);
         }
 
-        process.Start();
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorElevationRequired)
+        {
+            return new SetupcResult(ErrorElevationRequired, string.Empty, ex.Message, RequiresElevation: true);
+        }
+        catch (Win32Exception ex)
+        {
+            return new SetupcResult(ex.NativeErrorCode, string.Empty, ex.Message);
+        }
+
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
 
@@ -195,6 +254,69 @@ public static class VirtualSerialPairManager
         var stderr = stderrTask.GetAwaiter().GetResult();
 
         return new SetupcResult(process.ExitCode, stdout, stderr);
+    }
+
+    private static SetupcResult RunSetupcElevated(string setupcPath, params string[] arguments)
+    {
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo(setupcPath)
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = Path.GetDirectoryName(setupcPath) ?? string.Empty,
+            Arguments = JoinArguments(arguments)
+        };
+
+        try
+        {
+            if (!process.Start())
+            {
+                return new SetupcResult(-1, string.Empty, "Не удалось запустить setupc.exe с правами администратора.");
+            }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            return new SetupcResult(ErrorCancelled, string.Empty, "Запрос прав администратора был отменен.");
+        }
+        catch (Win32Exception ex)
+        {
+            return new SetupcResult(ex.NativeErrorCode, string.Empty, ex.Message);
+        }
+
+        if (!process.WaitForExit(SetupTimeoutMilliseconds))
+        {
+            try
+            {
+                process.Kill();
+                process.WaitForExit();
+            }
+            catch
+            {
+            }
+
+            return new SetupcResult(-1, string.Empty, "Время ожидания setupc.exe с правами администратора истекло.");
+        }
+
+        return new SetupcResult(
+            process.ExitCode,
+            string.Empty,
+            $"setupc.exe был запущен с правами администратора. Код выхода: {process.ExitCode}.");
+    }
+
+    private static string JoinArguments(IEnumerable<string> arguments)
+    {
+        return string.Join(" ", arguments.Select(QuoteArgument));
+    }
+
+    private static string QuoteArgument(string argument)
+    {
+        if (!argument.Any(char.IsWhiteSpace) && !argument.Contains('"'))
+        {
+            return argument;
+        }
+
+        return "\"" + argument.Replace("\"", "\\\"") + "\"";
     }
 
     private static string ReadCompletedOutput(Task<string> outputTask)
@@ -222,5 +344,9 @@ public static class VirtualSerialPairManager
         return output.Length <= 1200 ? output : output[..1200] + "...";
     }
 
-    private sealed record SetupcResult(int ExitCode, string StandardOutput, string StandardError);
+    private sealed record SetupcResult(
+        int ExitCode,
+        string StandardOutput,
+        string StandardError,
+        bool RequiresElevation = false);
 }
