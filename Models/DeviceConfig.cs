@@ -1,3 +1,5 @@
+using System.IO.Ports;
+
 namespace DeviceEmulator.Models;
 
 public sealed class DeviceConfig
@@ -18,6 +20,16 @@ public sealed class DeviceConfig
 
     public string VirtualSerialPeerEndpoint { get; set; } = string.Empty;
 
+    public string VirtualSerialRequestCncName { get; set; } = string.Empty;
+
+    public string VirtualSerialPeerCncName { get; set; } = string.Empty;
+
+    public int SerialDataBits { get; set; } = 8;
+
+    public Parity SerialParity { get; set; } = Parity.None;
+
+    public StopBits SerialStopBits { get; set; } = StopBits.One;
+
     public string ResponseText { get; set; } = string.Empty;
 
     public DeviceConfig Clone()
@@ -32,6 +44,11 @@ public sealed class DeviceConfig
             ResponseEndpoint = ResponseEndpoint,
             CreateVirtualSerialPair = CreateVirtualSerialPair,
             VirtualSerialPeerEndpoint = VirtualSerialPeerEndpoint,
+            VirtualSerialRequestCncName = VirtualSerialRequestCncName,
+            VirtualSerialPeerCncName = VirtualSerialPeerCncName,
+            SerialDataBits = SerialDataBits,
+            SerialParity = SerialParity,
+            SerialStopBits = SerialStopBits,
             ResponseText = ResponseText
         };
     }

@@ -79,13 +79,10 @@
                                             Width="0.55*" />
                         <DataGridTextColumn Header="Вход"
                                             Binding="{Binding RequestEndpointDisplay}"
-                                            Width="1*" />
-                        <DataGridTextColumn Header="Режим ответа"
-                                            Binding="{Binding ResponseMode}"
-                                            Width="1*" />
-                        <DataGridTextColumn Header="Ответ"
-                                            Binding="{Binding ResponseEndpointDisplay}"
-                                            Width="1.1*" />
+                                            Width="1.25*" />
+                        <DataGridTextColumn Header="Параметры"
+                                            Binding="{Binding SerialSettingsDisplay}"
+                                            Width="0.8*" />
                         <DataGridTextColumn Header="Статус"
                                             Binding="{Binding StatusText}"
                                             Width="0.75*" />
@@ -173,13 +170,16 @@
                         <ColumnDefinition Width="125" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
+                    <TextBlock x:Name="SerialRequestLabelTextBlock"
+                               Grid.Column="0"
                                Text="COM/USB вход:"
                                VerticalAlignment="Top"
                                Margin="0,3,8,0" />
                     <StackPanel Grid.Column="1">
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="Порт: COM" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBlock x:Name="SerialRequestPortLabelTextBlock"
+                                       Text="Порт: COM"
+                                       Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="SerialRequestPortTextBox"
                                      Style="{StaticResource EndpointFieldTextBoxStyle}" />
                             <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
@@ -187,80 +187,36 @@
                                      Width="74"
                                      Margin="0,0,10,0" />
                         </WrapPanel>
-                        <CheckBox x:Name="VirtualSerialPairCheckBox"
-                                  Content="Создать виртуальную локальную пару"
-                                  Checked="VirtualSerialPairCheckBox_Changed"
-                                  Unchecked="VirtualSerialPairCheckBox_Changed"
-                                  Margin="0,7,0,0" />
                         <WrapPanel x:Name="VirtualSerialPeerPanel"
                                    Margin="0,7,0,0"
                                    VerticalAlignment="Center">
-                            <TextBlock Text="Порт клиента: COM" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBlock Text="Порт другой программы: COM"
+                                       Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="VirtualSerialPeerPortTextBox"
                                      Style="{StaticResource EndpointFieldTextBoxStyle}" />
                         </WrapPanel>
+                        <WrapPanel x:Name="SerialSettingsPanel"
+                                   Margin="0,7,0,0"
+                                   VerticalAlignment="Center">
+                            <TextBlock Text="Биты данных:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <ComboBox x:Name="SerialDataBitsComboBox"
+                                      Width="58"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Value"
+                                      Margin="0,0,10,0" />
+                            <TextBlock Text="Чётность:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <ComboBox x:Name="SerialParityComboBox"
+                                      Width="86"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Value"
+                                      Margin="0,0,10,0" />
+                            <TextBlock Text="Стоп-биты:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <ComboBox x:Name="SerialStopBitsComboBox"
+                                      Width="64"
+                                      DisplayMemberPath="Name"
+                                      SelectedValuePath="Value" />
+                        </WrapPanel>
                     </StackPanel>
-                </Grid>
-
-                <CheckBox x:Name="SeparateResponseCheckBox"
-                          Grid.Row="3"
-                          Grid.Column="1"
-                          Content="Ответ отправлять через отдельный адрес/порт"
-                          Checked="SeparateResponseCheckBox_Changed"
-                          Unchecked="SeparateResponseCheckBox_Changed"
-                          Margin="0,0,0,8" />
-
-                <Grid x:Name="NetworkResponsePanel"
-                      Grid.Row="4"
-                      Grid.ColumnSpan="2"
-                      Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="125" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="TCP/UDP ответ:"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                    <WrapPanel Grid.Column="1"
-                               VerticalAlignment="Center">
-                        <TextBlock Text="IP:" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="ResponseIp1TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="ResponseIp2TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="ResponseIp3TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="ResponseIp4TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="ResponseNetworkPortTextBox"
-                                 Width="68"
-                                 Margin="0" />
-                    </WrapPanel>
-                </Grid>
-
-                <Grid x:Name="SerialResponsePanel"
-                      Grid.Row="4"
-                      Grid.ColumnSpan="2"
-                      Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="125" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="COM/USB ответ:"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                    <WrapPanel Grid.Column="1"
-                               VerticalAlignment="Center">
-                        <TextBlock Text="Порт: COM" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="SerialResponsePortTextBox"
-                                 Style="{StaticResource EndpointFieldTextBoxStyle}" />
-                        <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="SerialResponseBaudRateTextBox"
-                                 Width="74"
-                                 Margin="0" />
-                    </WrapPanel>
                 </Grid>
 
                 <TextBlock Grid.Row="5"

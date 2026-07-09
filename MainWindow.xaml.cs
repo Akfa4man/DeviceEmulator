@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO.Ports;
 using System.Net;
 using System.Windows;
 using System.Windows.Controls;
@@ -36,6 +37,27 @@ public partial class MainWindow : Window
             new EnumOption<DeviceConnectionType>("COM", DeviceConnectionType.Com),
             new EnumOption<DeviceConnectionType>("USB", DeviceConnectionType.Usb)
         ];
+        SerialDataBitsOptions =
+        [
+            new EnumOption<int>("5", 5),
+            new EnumOption<int>("6", 6),
+            new EnumOption<int>("7", 7),
+            new EnumOption<int>("8", 8)
+        ];
+        SerialParityOptions =
+        [
+            new EnumOption<Parity>("Нет", Parity.None),
+            new EnumOption<Parity>("Чётная", Parity.Even),
+            new EnumOption<Parity>("Нечётная", Parity.Odd),
+            new EnumOption<Parity>("Маркер", Parity.Mark),
+            new EnumOption<Parity>("Пробел", Parity.Space)
+        ];
+        SerialStopBitsOptions =
+        [
+            new EnumOption<StopBits>("1", StopBits.One),
+            new EnumOption<StopBits>("1.5", StopBits.OnePointFive),
+            new EnumOption<StopBits>("2", StopBits.Two)
+        ];
         LogFilters =
         [
             new LogFilterOption("Все", null),
@@ -48,6 +70,12 @@ public partial class MainWindow : Window
         DataContext = this;
         TypeComboBox.ItemsSource = ConnectionTypes;
         TypeComboBox.SelectedValue = DeviceConnectionType.Tcp;
+        SerialDataBitsComboBox.ItemsSource = SerialDataBitsOptions;
+        SerialDataBitsComboBox.SelectedValue = 8;
+        SerialParityComboBox.ItemsSource = SerialParityOptions;
+        SerialParityComboBox.SelectedValue = Parity.None;
+        SerialStopBitsComboBox.ItemsSource = SerialStopBitsOptions;
+        SerialStopBitsComboBox.SelectedValue = StopBits.One;
         LogCategoryComboBox.ItemsSource = LogFilters;
         LogCategoryComboBox.SelectedIndex = 0;
 
@@ -68,6 +96,12 @@ public partial class MainWindow : Window
     public ObservableCollection<LogEntryViewModel> VisibleLogs { get; }
 
     public IReadOnlyList<EnumOption<DeviceConnectionType>> ConnectionTypes { get; }
+
+    public IReadOnlyList<EnumOption<int>> SerialDataBitsOptions { get; }
+
+    public IReadOnlyList<EnumOption<Parity>> SerialParityOptions { get; }
+
+    public IReadOnlyList<EnumOption<StopBits>> SerialStopBitsOptions { get; }
 
     public IReadOnlyList<LogFilterOption> LogFilters { get; }
 
@@ -114,6 +148,17 @@ public partial class MainWindow : Window
 
         var device = SelectedDevice;
         await StopDeviceAsync(device);
+        if (!DeleteDevicePorts(device))
+        {
+            MessageBox.Show(
+                this,
+                "Не удалось удалить COM-порты из системы. Строка оставлена в таблице.",
+                "Ошибка удаления",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
         Devices.Remove(device);
         RefreshDeviceFilters();
         SaveDevices();
@@ -131,10 +176,12 @@ public partial class MainWindow : Window
     private async void SaveDevice_Click(object sender, RoutedEventArgs e)
     {
         DeviceConfig config;
+        var selectedDevice = SelectedDevice;
 
         try
         {
-            config = BuildConfigFromForm(SelectedDevice?.Id ?? Guid.NewGuid());
+            config = BuildConfigFromForm(selectedDevice?.Id ?? Guid.NewGuid());
+            PrepareConfigForSave(config, selectedDevice);
         }
         catch (Exception ex)
         {
@@ -143,7 +190,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        var selectedDevice = SelectedDevice;
         if (selectedDevice is null)
         {
             var device = new DeviceViewModel(config);
@@ -189,17 +235,6 @@ public partial class MainWindow : Window
     private void TypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         UpdateConnectionPanels();
-    }
-
-    private void SeparateResponseCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        UpdateResponseEndpointState();
-    }
-
-    private void VirtualSerialPairCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        UpdateResponseEndpointState();
-        RefreshEndpointHint();
     }
 
     private void LogCategoryComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -271,7 +306,10 @@ public partial class MainWindow : Window
 
         try
         {
-            var connection = DeviceConnectionFactory.Create(device.ToConfig(), _logger);
+            var config = device.ToConfig();
+            VirtualSerialPairManager.EnablePortsIfRequested(config, _logger);
+
+            var connection = DeviceConnectionFactory.Create(config, _logger);
             await connection.StartAsync();
 
             _activeConnections[device.Id] = connection;
@@ -298,6 +336,7 @@ public partial class MainWindow : Window
                 device.Status = ConnectionStatus.Stopped;
             }
 
+            VirtualSerialPairManager.DisablePortsIfRequested(device.ToConfig(), _logger);
             return;
         }
 
@@ -317,6 +356,7 @@ public partial class MainWindow : Window
         finally
         {
             _activeConnections.Remove(device.Id);
+            VirtualSerialPairManager.DisablePortsIfRequested(device.ToConfig(), _logger);
             device.Status = ConnectionStatus.Stopped;
             _logger.Log(LogCategory.ProgramInfo, $"Соединение \"{device.Name}\" отключено.");
         }
@@ -325,6 +365,7 @@ public partial class MainWindow : Window
     private async Task RestartDeviceAsync(DeviceViewModel device)
     {
         await StopDeviceAsync(device);
+        VirtualSerialPairManager.RestartPortsIfRequested(device.ToConfig(), _logger);
         await StartDeviceAsync(device);
     }
 
@@ -349,14 +390,16 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Выберите тип соединения.");
         }
 
-        var createVirtualSerialPair = type == DeviceConnectionType.Com
-            && VirtualSerialPairCheckBox.IsChecked == true;
+        var createVirtualSerialPair = type == DeviceConnectionType.Com;
         var requestEndpoint = BuildRequestEndpoint(type);
-        var useSeparateResponse = SeparateResponseCheckBox.IsChecked == true && !createVirtualSerialPair;
-        var responseEndpoint = useSeparateResponse ? BuildResponseEndpoint(type) : string.Empty;
+        var useSeparateResponse = false;
+        var responseEndpoint = string.Empty;
         var virtualSerialPeerEndpoint = createVirtualSerialPair
             ? BuildVirtualSerialPeerEndpoint()
             : string.Empty;
+        var serialDataBits = GetSelectedSerialDataBits();
+        var serialParity = GetSelectedSerialParity();
+        var serialStopBits = GetSelectedSerialStopBits();
 
         ValidateEndpoint(
             type,
@@ -364,7 +407,9 @@ public partial class MainWindow : Window
             responseEndpoint,
             useSeparateResponse,
             createVirtualSerialPair,
-            virtualSerialPeerEndpoint);
+            virtualSerialPeerEndpoint,
+            serialDataBits,
+            serialStopBits);
 
         return new DeviceConfig
         {
@@ -376,8 +421,52 @@ public partial class MainWindow : Window
             ResponseEndpoint = responseEndpoint,
             CreateVirtualSerialPair = createVirtualSerialPair,
             VirtualSerialPeerEndpoint = virtualSerialPeerEndpoint,
+            SerialDataBits = serialDataBits,
+            SerialParity = serialParity,
+            SerialStopBits = serialStopBits,
             ResponseText = ResponseTextBox.Text
         };
+    }
+
+    private bool DeleteDevicePorts(DeviceViewModel device)
+    {
+        return VirtualSerialPairManager.RemovePairIfRequested(device.ToConfig(), _logger);
+    }
+
+    private void PrepareConfigForSave(DeviceConfig config, DeviceViewModel? selectedDevice)
+    {
+        if (config.Type != DeviceConnectionType.Com || !config.CreateVirtualSerialPair)
+        {
+            return;
+        }
+
+        if (selectedDevice is not null && SameVirtualSerialPair(config, selectedDevice.ToConfig()))
+        {
+            var oldConfig = selectedDevice.ToConfig();
+            config.VirtualSerialRequestCncName = oldConfig.VirtualSerialRequestCncName;
+            config.VirtualSerialPeerCncName = oldConfig.VirtualSerialPeerCncName;
+            return;
+        }
+
+        if (selectedDevice is not null)
+        {
+            if (!VirtualSerialPairManager.RemovePairIfRequested(selectedDevice.ToConfig(), _logger))
+            {
+                throw new InvalidOperationException("Не удалось удалить старую виртуальную COM-пару. Новая пара не создана.");
+            }
+        }
+
+        VirtualSerialPairManager.CreatePairForConfig(config, _logger);
+    }
+
+    private static bool SameVirtualSerialPair(DeviceConfig left, DeviceConfig right)
+    {
+        return left.Type == DeviceConnectionType.Com
+            && right.Type == DeviceConnectionType.Com
+            && left.CreateVirtualSerialPair
+            && right.CreateVirtualSerialPair
+            && string.Equals(left.RequestEndpoint, right.RequestEndpoint, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.VirtualSerialPeerEndpoint, right.VirtualSerialPeerEndpoint, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void ValidateEndpoint(
@@ -386,7 +475,9 @@ public partial class MainWindow : Window
         string responseEndpoint,
         bool useSeparateResponse,
         bool createVirtualSerialPair,
-        string virtualSerialPeerEndpoint)
+        string virtualSerialPeerEndpoint,
+        int serialDataBits,
+        StopBits serialStopBits)
     {
         switch (type)
         {
@@ -402,6 +493,7 @@ public partial class MainWindow : Window
             case DeviceConnectionType.Com:
             case DeviceConnectionType.Usb:
                 var requestSerialEndpoint = EndpointParser.ParseSerialEndpoint(requestEndpoint);
+                ValidateSerialSettings(serialDataBits, serialStopBits);
                 if (useSeparateResponse)
                 {
                     EndpointParser.ParseSerialEndpoint(responseEndpoint);
@@ -425,6 +517,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private static void ValidateSerialSettings(int dataBits, StopBits stopBits)
+    {
+        if (dataBits is < 5 or > 8)
+        {
+            throw new InvalidOperationException("Биты данных должны быть в диапазоне 5-8.");
+        }
+
+        if (stopBits == StopBits.None || !Enum.IsDefined(stopBits))
+        {
+            throw new InvalidOperationException("Выберите количество стоповых битов: 1, 1.5 или 2.");
+        }
+    }
+
     private string BuildRequestEndpoint(DeviceConnectionType type)
     {
         return type switch
@@ -440,25 +545,6 @@ public partial class MainWindow : Window
                 SerialRequestPortTextBox,
                 SerialBaudRateTextBox,
                 "запроса"),
-            _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
-        };
-    }
-
-    private string BuildResponseEndpoint(DeviceConnectionType type)
-    {
-        return type switch
-        {
-            DeviceConnectionType.Tcp or DeviceConnectionType.Udp => BuildNetworkEndpoint(
-                ResponseIp1TextBox,
-                ResponseIp2TextBox,
-                ResponseIp3TextBox,
-                ResponseIp4TextBox,
-                ResponseNetworkPortTextBox,
-                "ответа"),
-            DeviceConnectionType.Com or DeviceConnectionType.Usb => BuildSerialEndpoint(
-                SerialResponsePortTextBox,
-                SerialResponseBaudRateTextBox,
-                "ответа"),
             _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
         };
     }
@@ -544,6 +630,21 @@ public partial class MainWindow : Window
         return endpoint;
     }
 
+    private int GetSelectedSerialDataBits()
+    {
+        return SerialDataBitsComboBox.SelectedValue is int dataBits ? dataBits : 8;
+    }
+
+    private Parity GetSelectedSerialParity()
+    {
+        return SerialParityComboBox.SelectedValue is Parity parity ? parity : Parity.None;
+    }
+
+    private StopBits GetSelectedSerialStopBits()
+    {
+        return SerialStopBitsComboBox.SelectedValue is StopBits stopBits ? stopBits : StopBits.One;
+    }
+
     private static string NormalizeComPortNumber(string value, string endpointRole)
     {
         var text = value.Trim();
@@ -574,16 +675,10 @@ public partial class MainWindow : Window
 
         NetworkRequestPanel.Visibility = isNetwork ? Visibility.Visible : Visibility.Collapsed;
         SerialRequestPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
-        VirtualSerialPairCheckBox.Visibility = type == DeviceConnectionType.Com
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        SerialRequestLabelTextBlock.Text = type == DeviceConnectionType.Com ? "COM-пара:" : "USB-serial:";
+        SerialRequestPortLabelTextBlock.Text = type == DeviceConnectionType.Com ? "Порт эмулятора: COM" : "Порт: COM";
 
-        if (type != DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true)
-        {
-            VirtualSerialPairCheckBox.IsChecked = false;
-        }
-
-        UpdateResponseEndpointState();
+        UpdateSerialPanelState();
         RefreshEndpointHint();
     }
 
@@ -597,21 +692,13 @@ public partial class MainWindow : Window
             RequestIp3TextBox,
             RequestIp4TextBox,
             RequestNetworkPortTextBox);
-        SetNetworkEndpointFields(
-            IPAddress.Loopback,
-            string.Empty,
-            ResponseIp1TextBox,
-            ResponseIp2TextBox,
-            ResponseIp3TextBox,
-            ResponseIp4TextBox,
-            ResponseNetworkPortTextBox);
 
         SerialRequestPortTextBox.Clear();
         SerialBaudRateTextBox.Text = "9600";
-        SerialResponsePortTextBox.Clear();
-        SerialResponseBaudRateTextBox.Text = "9600";
         VirtualSerialPeerPortTextBox.Clear();
-        VirtualSerialPairCheckBox.IsChecked = false;
+        SerialDataBitsComboBox.SelectedValue = 8;
+        SerialParityComboBox.SelectedValue = Parity.None;
+        SerialStopBitsComboBox.SelectedValue = StopBits.One;
     }
 
     private void LoadRequestEndpointFields(DeviceConfig config)
@@ -632,27 +719,6 @@ public partial class MainWindow : Window
         if (IsSerialType(config.Type))
         {
             LoadSerialEndpointFields(config.RequestEndpoint, SerialRequestPortTextBox, SerialBaudRateTextBox);
-        }
-    }
-
-    private void LoadResponseEndpointFields(DeviceConfig config)
-    {
-        if (IsNetworkType(config.Type))
-        {
-            LoadNetworkEndpointFields(
-                config.ResponseEndpoint,
-                "127.0.0.1",
-                ResponseIp1TextBox,
-                ResponseIp2TextBox,
-                ResponseIp3TextBox,
-                ResponseIp4TextBox,
-                ResponseNetworkPortTextBox);
-            return;
-        }
-
-        if (IsSerialType(config.Type))
-        {
-            LoadSerialEndpointFields(config.ResponseEndpoint, SerialResponsePortTextBox, SerialResponseBaudRateTextBox);
         }
     }
 
@@ -748,6 +814,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LoadSerialSettings(DeviceConfig config)
+    {
+        SerialDataBitsComboBox.SelectedValue = config.SerialDataBits is >= 5 and <= 8
+            ? config.SerialDataBits
+            : 8;
+        SerialParityComboBox.SelectedValue = Enum.IsDefined(config.SerialParity)
+            ? config.SerialParity
+            : Parity.None;
+        SerialStopBitsComboBox.SelectedValue = config.SerialStopBits is StopBits.One or StopBits.OnePointFive or StopBits.Two
+            ? config.SerialStopBits
+            : StopBits.One;
+    }
+
     private static string GetComPortNumberForDisplay(string portName)
     {
         var text = portName.Trim();
@@ -785,18 +864,13 @@ public partial class MainWindow : Window
         ResetEndpointFields();
         LoadRequestEndpointFields(config);
 
-        var useVirtualSerialPair = config.Type == DeviceConnectionType.Com && config.CreateVirtualSerialPair;
-        VirtualSerialPairCheckBox.IsChecked = useVirtualSerialPair;
+        var useVirtualSerialPair = config.Type == DeviceConnectionType.Com;
         if (useVirtualSerialPair)
         {
             LoadVirtualSerialPeerEndpointField(config.VirtualSerialPeerEndpoint);
         }
 
-        SeparateResponseCheckBox.IsChecked = device.UseSeparateResponseEndpoint && !useVirtualSerialPair;
-        if (SeparateResponseCheckBox.IsChecked == true)
-        {
-            LoadResponseEndpointFields(config);
-        }
+        LoadSerialSettings(config);
 
         ResponseTextBox.Text = device.ResponseText;
         UpdateConnectionPanels();
@@ -807,32 +881,19 @@ public partial class MainWindow : Window
         NameTextBox.Clear();
         TypeComboBox.SelectedValue = DeviceConnectionType.Tcp;
         ResetEndpointFields();
-        SeparateResponseCheckBox.IsChecked = false;
         ResponseTextBox.Clear();
         UpdateConnectionPanels();
         SaveDeviceButton.Content = "Добавить";
     }
 
-    private void UpdateResponseEndpointState()
+    private void UpdateSerialPanelState()
     {
         var type = GetSelectedConnectionType();
-        var useVirtualSerialPair = type == DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true;
-        if (useVirtualSerialPair && SeparateResponseCheckBox.IsChecked == true)
-        {
-            SeparateResponseCheckBox.IsChecked = false;
-            return;
-        }
-
-        SeparateResponseCheckBox.IsEnabled = !useVirtualSerialPair;
-        var useSeparateResponse = SeparateResponseCheckBox.IsChecked == true && !useVirtualSerialPair;
-
-        NetworkResponsePanel.Visibility = IsNetworkType(type) && useSeparateResponse
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        SerialResponsePanel.Visibility = IsSerialType(type) && useSeparateResponse
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        var useVirtualSerialPair = type == DeviceConnectionType.Com;
         VirtualSerialPeerPanel.Visibility = useVirtualSerialPair
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        SerialSettingsPanel.Visibility = IsSerialType(type)
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -840,13 +901,13 @@ public partial class MainWindow : Window
     private void RefreshEndpointHint()
     {
         var type = GetSelectedConnectionType();
-        if (type == DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true)
+        if (type == DeviceConnectionType.Com)
         {
-            EndpointHintTextBlock.Text = "Виртуальная COM-пара требует установленного драйвера com0com. Эмулятор открывает первый порт, клиентская программа подключается ко второму.";
+            EndpointHintTextBlock.Text = "COM: укажите два номера. Порт эмулятора открывает эта программа, порт другой программы выбирается во внешнем ПО. Виртуальная пара требует com0com.";
         }
         else if (type is DeviceConnectionType.Com or DeviceConnectionType.Usb)
         {
-            EndpointHintTextBlock.Text = "COM/USB: укажите имя порта и скорость. Для USB используется режим USB-serial, когда устройство видно в Windows как последовательный порт.";
+            EndpointHintTextBlock.Text = "USB-serial: укажите номер COM-порта и скорость. Устройство должно быть видно в Windows как последовательный порт.";
         }
         else
         {

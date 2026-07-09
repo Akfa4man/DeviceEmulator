@@ -51,6 +51,10 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
 
     public string ResponseText => _config.ResponseText;
 
+    public string SerialSettingsDisplay => _config.Type is DeviceConnectionType.Com or DeviceConnectionType.Usb
+        ? $"{_config.SerialDataBits}/{GetParityDisplayName(_config.SerialParity)}/{GetStopBitsDisplayName(_config.SerialStopBits)}"
+        : string.Empty;
+
     public string ResponseMode => _config.UseSeparateResponseEndpoint ? "Отдельный порт" : "Тот же порт";
 
     public string ResponseEndpointDisplay => _config.UseSeparateResponseEndpoint ? _config.ResponseEndpoint : "Источник запроса";
@@ -99,6 +103,7 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CreateVirtualSerialPair));
         OnPropertyChanged(nameof(VirtualSerialPeerEndpoint));
         OnPropertyChanged(nameof(ResponseText));
+        OnPropertyChanged(nameof(SerialSettingsDisplay));
         OnPropertyChanged(nameof(ResponseMode));
         OnPropertyChanged(nameof(ResponseEndpointDisplay));
     }
@@ -112,6 +117,30 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
             DeviceConnectionType.Com => "COM",
             DeviceConnectionType.Usb => "USB",
             _ => type.ToString()
+        };
+    }
+
+    private static string GetParityDisplayName(System.IO.Ports.Parity parity)
+    {
+        return parity switch
+        {
+            System.IO.Ports.Parity.None => "Нет",
+            System.IO.Ports.Parity.Even => "Чёт",
+            System.IO.Ports.Parity.Odd => "Нечёт",
+            System.IO.Ports.Parity.Mark => "Маркер",
+            System.IO.Ports.Parity.Space => "Пробел",
+            _ => parity.ToString()
+        };
+    }
+
+    private static string GetStopBitsDisplayName(System.IO.Ports.StopBits stopBits)
+    {
+        return stopBits switch
+        {
+            System.IO.Ports.StopBits.One => "1",
+            System.IO.Ports.StopBits.OnePointFive => "1.5",
+            System.IO.Ports.StopBits.Two => "2",
+            _ => stopBits.ToString()
         };
     }
 

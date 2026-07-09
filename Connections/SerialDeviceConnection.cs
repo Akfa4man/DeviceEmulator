@@ -24,38 +24,44 @@ public sealed class SerialDeviceConnection : IDeviceConnection
 
     public Task StartAsync()
     {
-        VirtualSerialPairManager.EnsurePairIfRequested(_config, _logger);
-
-        _stopping = false;
-        var requestEndpoint = EndpointParser.ParseSerialEndpoint(_config.RequestEndpoint);
-        _requestPort = CreatePort(requestEndpoint);
-        _requestPort.DataReceived += OnDataReceived;
-        _requestPort.Open();
-
-        if (_config.UseSeparateResponseEndpoint)
+        try
         {
-            var responseEndpoint = EndpointParser.ParseSerialEndpoint(_config.ResponseEndpoint);
-            _responsePort = SameSerialEndpoint(requestEndpoint, responseEndpoint)
-                ? _requestPort
-                : CreatePort(responseEndpoint);
+            _stopping = false;
+            var requestEndpoint = EndpointParser.ParseSerialEndpoint(_config.RequestEndpoint);
+            _requestPort = CreatePort(requestEndpoint);
+            _requestPort.DataReceived += OnDataReceived;
+            _requestPort.Open();
 
-            if (!ReferenceEquals(_responsePort, _requestPort))
+            if (_config.UseSeparateResponseEndpoint)
             {
-                _responsePort.Open();
+                var responseEndpoint = EndpointParser.ParseSerialEndpoint(_config.ResponseEndpoint);
+                _responsePort = SameSerialEndpoint(requestEndpoint, responseEndpoint)
+                    ? _requestPort
+                    : CreatePort(responseEndpoint);
+
+                if (!ReferenceEquals(_responsePort, _requestPort))
+                {
+                    _responsePort.Open();
+                }
             }
+            else
+            {
+                _responsePort = _requestPort;
+            }
+
+            _logger.Log(
+                LogCategory.ConnectionInfo,
+                $"{_transportName}: порт {_config.RequestEndpoint} открыт.",
+                _config.Id,
+                _config.Name);
+
+            return Task.CompletedTask;
         }
-        else
+        catch
         {
-            _responsePort = _requestPort;
+            CloseOpenPorts();
+            throw;
         }
-
-        _logger.Log(
-            LogCategory.ConnectionInfo,
-            $"{_transportName}: порт {_config.RequestEndpoint} открыт.",
-            _config.Id,
-            _config.Name);
-
-        return Task.CompletedTask;
     }
 
     public Task StopAsync()
@@ -66,17 +72,7 @@ public sealed class SerialDeviceConnection : IDeviceConnection
         }
 
         _stopping = true;
-
-        if (_requestPort is not null)
-        {
-            _requestPort.DataReceived -= OnDataReceived;
-        }
-
-        ClosePort(_responsePort, skipIfSameAs: _requestPort);
-        ClosePort(_requestPort, skipIfSameAs: null);
-
-        _responsePort = null;
-        _requestPort = null;
+        CloseOpenPorts();
 
         _logger.Log(
             LogCategory.ConnectionInfo,
@@ -152,16 +148,33 @@ public sealed class SerialDeviceConnection : IDeviceConnection
         }
     }
 
-    private static SerialPort CreatePort(SerialEndpoint endpoint)
+    private SerialPort CreatePort(SerialEndpoint endpoint)
     {
         return new SerialPort(endpoint.PortName, endpoint.BaudRate)
         {
             Encoding = Encoding.UTF8,
+            DataBits = _config.SerialDataBits,
+            Parity = _config.SerialParity,
+            StopBits = _config.SerialStopBits,
             ReadTimeout = 500,
             WriteTimeout = 500,
             DtrEnable = true,
             RtsEnable = true
         };
+    }
+
+    private void CloseOpenPorts()
+    {
+        if (_requestPort is not null)
+        {
+            _requestPort.DataReceived -= OnDataReceived;
+        }
+
+        ClosePort(_responsePort, skipIfSameAs: _requestPort);
+        ClosePort(_requestPort, skipIfSameAs: null);
+
+        _responsePort = null;
+        _requestPort = null;
     }
 
     private static bool SameSerialEndpoint(SerialEndpoint left, SerialEndpoint right)
