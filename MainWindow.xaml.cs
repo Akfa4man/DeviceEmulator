@@ -734,7 +734,6 @@ public partial class MainWindow : Window
         SerialRequestPortLabelTextBlock.Text = type == DeviceConnectionType.Com ? "Порт эмулятора: COM" : "Порт: COM";
 
         UpdateSerialPanelState();
-        RefreshEndpointHint();
     }
 
     private void ResetEndpointFields()
@@ -970,23 +969,6 @@ public partial class MainWindow : Window
         SerialSettingsPanel.Visibility = IsSerialType(type)
             ? Visibility.Visible
             : Visibility.Collapsed;
-    }
-
-    private void RefreshEndpointHint()
-    {
-        var type = GetSelectedConnectionType();
-        if (type == DeviceConnectionType.Com)
-        {
-            EndpointHintTextBlock.Text = "COM: укажите два номера. Порт эмулятора открывает эта программа, порт другой программы выбирается во внешнем ПО. Виртуальная пара требует com0com.";
-        }
-        else if (type is DeviceConnectionType.Com or DeviceConnectionType.Usb)
-        {
-            EndpointHintTextBlock.Text = "USB-serial: укажите номер COM-порта и скорость. Устройство должно быть видно в Windows как последовательный порт.";
-        }
-        else
-        {
-            EndpointHintTextBlock.Text = "TCP/UDP: IP 0.0.0.0 слушает все локальные интерфейсы. Для подключения с другого ПК используйте реальный IP этого компьютера.";
-        }
     }
 
     private void RefreshDeviceFilters()
