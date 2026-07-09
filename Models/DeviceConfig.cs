@@ -30,6 +30,8 @@ public sealed class DeviceConfig
 
     public StopBits SerialStopBits { get; set; } = StopBits.One;
 
+    public List<ResponseTableEntry> ResponseTable { get; set; } = [];
+
     public string ResponseText { get; set; } = string.Empty;
 
     public DeviceConfig Clone()
@@ -49,6 +51,7 @@ public sealed class DeviceConfig
             SerialDataBits = SerialDataBits,
             SerialParity = SerialParity,
             SerialStopBits = SerialStopBits,
+            ResponseTable = ResponseTable.Select(entry => entry.Clone()).ToList(),
             ResponseText = ResponseText
         };
     }

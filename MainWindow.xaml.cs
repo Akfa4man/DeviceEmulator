@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         Devices = [];
         DeviceFilters = [];
         VisibleLogs = [];
+        ResponseTableRows = [];
         ConnectionTypes =
         [
             new EnumOption<DeviceConnectionType>("TCP", DeviceConnectionType.Tcp),
@@ -94,6 +95,8 @@ public partial class MainWindow : Window
     public ObservableCollection<SelectableDeviceFilter> DeviceFilters { get; }
 
     public ObservableCollection<LogEntryViewModel> VisibleLogs { get; }
+
+    public ObservableCollection<ResponseTableEntry> ResponseTableRows { get; }
 
     public IReadOnlyList<EnumOption<DeviceConnectionType>> ConnectionTypes { get; }
 
@@ -248,6 +251,27 @@ public partial class MainWindow : Window
         VisibleLogs.Clear();
     }
 
+    private void AddResponseTableRow_Click(object sender, RoutedEventArgs e)
+    {
+        var row = new ResponseTableEntry();
+        ResponseTableRows.Add(row);
+        ResponseTableGrid.SelectedItem = row;
+        ResponseTableGrid.ScrollIntoView(row);
+        ResponseTableGrid.CurrentCell = new DataGridCellInfo(row, ResponseTableGrid.Columns[0]);
+        ResponseTableGrid.BeginEdit();
+    }
+
+    private void RemoveResponseTableRow_Click(object sender, RoutedEventArgs e)
+    {
+        ResponseTableGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        ResponseTableGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+        if (ResponseTableGrid.SelectedItem is ResponseTableEntry row)
+        {
+            ResponseTableRows.Remove(row);
+        }
+    }
+
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_isClosing)
@@ -400,6 +424,7 @@ public partial class MainWindow : Window
         var serialDataBits = GetSelectedSerialDataBits();
         var serialParity = GetSelectedSerialParity();
         var serialStopBits = GetSelectedSerialStopBits();
+        var responseTable = BuildResponseTable();
 
         ValidateEndpoint(
             type,
@@ -424,8 +449,38 @@ public partial class MainWindow : Window
             SerialDataBits = serialDataBits,
             SerialParity = serialParity,
             SerialStopBits = serialStopBits,
-            ResponseText = ResponseTextBox.Text
+            ResponseTable = responseTable,
+            ResponseText = responseTable.FirstOrDefault(row => string.IsNullOrEmpty(row.RequestText))?.ResponseText ?? string.Empty
         };
+    }
+
+    private List<ResponseTableEntry> BuildResponseTable()
+    {
+        ResponseTableGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        ResponseTableGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+        var responseTable = ResponseTableRows
+            .Select(row => new ResponseTableEntry
+            {
+                RequestText = row.RequestText ?? string.Empty,
+                ResponseText = row.ResponseText ?? string.Empty
+            })
+            .Where(row => !string.IsNullOrWhiteSpace(row.RequestText) || !string.IsNullOrWhiteSpace(row.ResponseText))
+            .ToList();
+
+        var duplicateRequest = responseTable
+            .GroupBy(row => row.RequestText, StringComparer.Ordinal)
+            .FirstOrDefault(group => group.Count() > 1);
+
+        if (duplicateRequest is not null)
+        {
+            var requestDisplay = string.IsNullOrEmpty(duplicateRequest.Key)
+                ? "пустой запрос"
+                : duplicateRequest.Key;
+            throw new InvalidOperationException($"В таблице ответов запрос \"{requestDisplay}\" указан несколько раз.");
+        }
+
+        return responseTable;
     }
 
     private bool DeleteDevicePorts(DeviceViewModel device)
@@ -872,7 +927,7 @@ public partial class MainWindow : Window
 
         LoadSerialSettings(config);
 
-        ResponseTextBox.Text = device.ResponseText;
+        LoadResponseTable(config);
         UpdateConnectionPanels();
     }
 
@@ -881,9 +936,28 @@ public partial class MainWindow : Window
         NameTextBox.Clear();
         TypeComboBox.SelectedValue = DeviceConnectionType.Tcp;
         ResetEndpointFields();
-        ResponseTextBox.Clear();
+        ResponseTableRows.Clear();
         UpdateConnectionPanels();
         SaveDeviceButton.Content = "Добавить";
+    }
+
+    private void LoadResponseTable(DeviceConfig config)
+    {
+        ResponseTableRows.Clear();
+
+        if (config.ResponseTable.Count == 0 && !string.IsNullOrEmpty(config.ResponseText))
+        {
+            ResponseTableRows.Add(new ResponseTableEntry
+            {
+                ResponseText = config.ResponseText
+            });
+            return;
+        }
+
+        foreach (var entry in config.ResponseTable)
+        {
+            ResponseTableRows.Add(entry.Clone());
+        }
     }
 
     private void UpdateSerialPanelState()

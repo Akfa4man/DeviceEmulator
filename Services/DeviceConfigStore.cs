@@ -34,6 +34,7 @@ public sealed class DeviceConfigStore
 
             config.UseSeparateResponseEndpoint = false;
             config.ResponseEndpoint = string.Empty;
+            NormalizeResponseTable(config);
         }
 
         return configs;
@@ -45,5 +46,24 @@ public sealed class DeviceConfigStore
 
         var json = JsonSerializer.Serialize(configs, JsonOptions);
         File.WriteAllText(AppPaths.ConfigFile, json);
+    }
+
+    private static void NormalizeResponseTable(DeviceConfig config)
+    {
+        config.ResponseTable ??= [];
+
+        if (config.ResponseTable.Count == 0 && !string.IsNullOrEmpty(config.ResponseText))
+        {
+            config.ResponseTable.Add(new ResponseTableEntry
+            {
+                ResponseText = config.ResponseText
+            });
+        }
+
+        foreach (var entry in config.ResponseTable)
+        {
+            entry.RequestText ??= string.Empty;
+            entry.ResponseText ??= string.Empty;
+        }
     }
 }

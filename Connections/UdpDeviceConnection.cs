@@ -94,7 +94,17 @@ public sealed class UdpDeviceConnection : IDeviceConnection
                     _config.Id,
                     _config.Name);
 
-                var responseBytes = Encoding.UTF8.GetBytes(_config.ResponseText ?? string.Empty);
+                if (!ResponseTableMatcher.TryGetResponse(_config, requestText, out var responseText))
+                {
+                    _logger.Log(
+                        LogCategory.ConnectionInfo,
+                        "UDP: ответ для запроса не найден, отправка пропущена.",
+                        _config.Id,
+                        _config.Name);
+                    continue;
+                }
+
+                var responseBytes = Encoding.UTF8.GetBytes(responseText);
 
                 if (_config.UseSeparateResponseEndpoint)
                 {
