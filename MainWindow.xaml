@@ -10,6 +10,22 @@
         MinHeight="720"
         MinWidth="1000"
         Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="IpPartTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="MaxLength" Value="3" />
+        </Style>
+        <Style x:Key="EndpointPartLabelStyle" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style x:Key="EndpointFieldTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Width" Value="82" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+        </Style>
+    </Window.Resources>
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="2*" MinHeight="360" />
@@ -62,7 +78,7 @@
                                             Binding="{Binding TypeText}"
                                             Width="0.55*" />
                         <DataGridTextColumn Header="Вход"
-                                            Binding="{Binding RequestEndpoint}"
+                                            Binding="{Binding RequestEndpointDisplay}"
                                             Width="1*" />
                         <DataGridTextColumn Header="Режим ответа"
                                             Binding="{Binding ResponseMode}"
@@ -120,33 +136,132 @@
                           SelectionChanged="TypeComboBox_SelectionChanged"
                           Margin="0,0,0,8" />
 
-                <TextBlock Grid.Row="2"
-                           Grid.Column="0"
-                           Text="Порт запроса:"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,8" />
-                <TextBox x:Name="RequestEndpointTextBox"
-                         Grid.Row="2"
-                         Grid.Column="1"
-                         Margin="0,0,0,8" />
+                <Grid x:Name="NetworkRequestPanel"
+                      Grid.Row="2"
+                      Grid.ColumnSpan="2"
+                      Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="TCP/UDP вход:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <WrapPanel Grid.Column="1"
+                               VerticalAlignment="Center">
+                        <TextBlock Text="IP:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="RequestIp1TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="RequestIp2TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="RequestIp3TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="RequestIp4TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="RequestNetworkPortTextBox"
+                                 Width="68"
+                                 Margin="0" />
+                    </WrapPanel>
+                </Grid>
+
+                <Grid x:Name="SerialRequestPanel"
+                      Grid.Row="2"
+                      Grid.ColumnSpan="2"
+                      Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="COM/USB вход:"
+                               VerticalAlignment="Top"
+                               Margin="0,3,8,0" />
+                    <StackPanel Grid.Column="1">
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="SerialRequestPortTextBox"
+                                     Style="{StaticResource EndpointFieldTextBoxStyle}" />
+                            <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="SerialBaudRateTextBox"
+                                     Width="74"
+                                     Margin="0,0,10,0" />
+                        </WrapPanel>
+                        <CheckBox x:Name="VirtualSerialPairCheckBox"
+                                  Content="Создать виртуальную локальную пару"
+                                  Checked="VirtualSerialPairCheckBox_Changed"
+                                  Unchecked="VirtualSerialPairCheckBox_Changed"
+                                  Margin="0,7,0,0" />
+                        <WrapPanel x:Name="VirtualSerialPeerPanel"
+                                   Margin="0,7,0,0"
+                                   VerticalAlignment="Center">
+                            <TextBlock Text="Порт клиента:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="VirtualSerialPeerPortTextBox"
+                                     Style="{StaticResource EndpointFieldTextBoxStyle}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
 
                 <CheckBox x:Name="SeparateResponseCheckBox"
                           Grid.Row="3"
                           Grid.Column="1"
-                          Content="Ответ отправлять через отдельный порт"
+                          Content="Ответ отправлять через отдельный адрес/порт"
                           Checked="SeparateResponseCheckBox_Changed"
                           Unchecked="SeparateResponseCheckBox_Changed"
                           Margin="0,0,0,8" />
 
-                <TextBlock Grid.Row="4"
-                           Grid.Column="0"
-                           Text="Порт ответа:"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,8" />
-                <TextBox x:Name="ResponseEndpointTextBox"
-                         Grid.Row="4"
-                         Grid.Column="1"
-                         Margin="0,0,0,8" />
+                <Grid x:Name="NetworkResponsePanel"
+                      Grid.Row="4"
+                      Grid.ColumnSpan="2"
+                      Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="TCP/UDP ответ:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <WrapPanel Grid.Column="1"
+                               VerticalAlignment="Center">
+                        <TextBlock Text="IP:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="ResponseIp1TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="ResponseIp2TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="ResponseIp3TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="ResponseIp4TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="ResponseNetworkPortTextBox"
+                                 Width="68"
+                                 Margin="0" />
+                    </WrapPanel>
+                </Grid>
+
+                <Grid x:Name="SerialResponsePanel"
+                      Grid.Row="4"
+                      Grid.ColumnSpan="2"
+                      Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="COM/USB ответ:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <WrapPanel Grid.Column="1"
+                               VerticalAlignment="Center">
+                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="SerialResponsePortTextBox"
+                                 Style="{StaticResource EndpointFieldTextBoxStyle}" />
+                        <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="SerialResponseBaudRateTextBox"
+                                 Width="74"
+                                 Margin="0" />
+                    </WrapPanel>
+                </Grid>
 
                 <TextBlock Grid.Row="5"
                            Grid.Column="0"

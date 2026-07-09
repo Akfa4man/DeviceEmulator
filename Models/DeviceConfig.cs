@@ -14,6 +14,10 @@ public sealed class DeviceConfig
 
     public string ResponseEndpoint { get; set; } = string.Empty;
 
+    public bool CreateVirtualSerialPair { get; set; }
+
+    public string VirtualSerialPeerEndpoint { get; set; } = string.Empty;
+
     public string ResponseText { get; set; } = string.Empty;
 
     public DeviceConfig Clone()
@@ -26,6 +30,8 @@ public sealed class DeviceConfig
             RequestEndpoint = RequestEndpoint,
             UseSeparateResponseEndpoint = UseSeparateResponseEndpoint,
             ResponseEndpoint = ResponseEndpoint,
+            CreateVirtualSerialPair = CreateVirtualSerialPair,
+            VirtualSerialPeerEndpoint = VirtualSerialPeerEndpoint,
             ResponseText = ResponseText
         };
     }

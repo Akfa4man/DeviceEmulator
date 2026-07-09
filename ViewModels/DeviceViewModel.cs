@@ -26,9 +26,28 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
 
     public string RequestEndpoint => _config.RequestEndpoint;
 
+    public string RequestEndpointDisplay
+    {
+        get
+        {
+            if (_config.Type == DeviceConnectionType.Com
+                && _config.CreateVirtualSerialPair
+                && !string.IsNullOrWhiteSpace(_config.VirtualSerialPeerEndpoint))
+            {
+                return $"{_config.RequestEndpoint} <-> {_config.VirtualSerialPeerEndpoint}";
+            }
+
+            return _config.RequestEndpoint;
+        }
+    }
+
     public bool UseSeparateResponseEndpoint => _config.UseSeparateResponseEndpoint;
 
     public string ResponseEndpoint => _config.ResponseEndpoint;
+
+    public bool CreateVirtualSerialPair => _config.CreateVirtualSerialPair;
+
+    public string VirtualSerialPeerEndpoint => _config.VirtualSerialPeerEndpoint;
 
     public string ResponseText => _config.ResponseText;
 
@@ -74,8 +93,11 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(Type));
         OnPropertyChanged(nameof(TypeText));
         OnPropertyChanged(nameof(RequestEndpoint));
+        OnPropertyChanged(nameof(RequestEndpointDisplay));
         OnPropertyChanged(nameof(UseSeparateResponseEndpoint));
         OnPropertyChanged(nameof(ResponseEndpoint));
+        OnPropertyChanged(nameof(CreateVirtualSerialPair));
+        OnPropertyChanged(nameof(VirtualSerialPeerEndpoint));
         OnPropertyChanged(nameof(ResponseText));
         OnPropertyChanged(nameof(ResponseMode));
         OnPropertyChanged(nameof(ResponseEndpointDisplay));

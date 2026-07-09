@@ -24,15 +24,15 @@ public sealed class TcpDeviceConnection : IDeviceConnection
 
     public Task StartAsync()
     {
-        var port = EndpointParser.ParseLocalPort(_config.RequestEndpoint);
+        var endpoint = EndpointParser.ParseLocalNetworkEndpoint(_config.RequestEndpoint);
         _cts = new CancellationTokenSource();
-        _listener = new TcpListener(IPAddress.Any, port);
+        _listener = new TcpListener(endpoint.Address, endpoint.Port);
         _listener.Start();
         _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
 
         _logger.Log(
             LogCategory.ConnectionInfo,
-            $"TCP: прослушивание порта {port} запущено.",
+            $"TCP: прослушивание {endpoint} запущено.",
             _config.Id,
             _config.Name);
 

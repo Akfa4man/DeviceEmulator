@@ -36,6 +36,11 @@ public static class EndpointParser
         throw new FormatException("Для TCP/UDP укажите порт, например 5000, или адрес с портом, например 127.0.0.1:5000.");
     }
 
+    public static IPEndPoint ParseLocalNetworkEndpoint(string endpoint)
+    {
+        return ParseNetworkEndpoint(endpoint, "0.0.0.0");
+    }
+
     public static IPEndPoint ParseNetworkEndpoint(string endpoint, string defaultHost = "127.0.0.1")
     {
         if (string.IsNullOrWhiteSpace(endpoint))

@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
+using System.Net;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using DeviceEmulator.Connections;
 using DeviceEmulator.Models;
@@ -50,9 +53,9 @@ public partial class MainWindow : Window
 
         _logger.EntryLogged += Logger_EntryLogged;
 
+        ResetEndpointFields();
         LoadDevices();
-        RefreshEndpointHint();
-        UpdateResponseEndpointState();
+        UpdateConnectionPanels();
         UpdateStatusText();
 
         _logger.Log(LogCategory.ProgramInfo, "Программа запущена.");
@@ -185,12 +188,18 @@ public partial class MainWindow : Window
 
     private void TypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        RefreshEndpointHint();
+        UpdateConnectionPanels();
     }
 
     private void SeparateResponseCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         UpdateResponseEndpointState();
+    }
+
+    private void VirtualSerialPairCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateResponseEndpointState();
+        RefreshEndpointHint();
     }
 
     private void LogCategoryComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -340,20 +349,22 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Выберите тип соединения.");
         }
 
-        var requestEndpoint = RequestEndpointTextBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(requestEndpoint))
-        {
-            throw new InvalidOperationException("Укажите порт запроса.");
-        }
+        var createVirtualSerialPair = type == DeviceConnectionType.Com
+            && VirtualSerialPairCheckBox.IsChecked == true;
+        var requestEndpoint = BuildRequestEndpoint(type);
+        var useSeparateResponse = SeparateResponseCheckBox.IsChecked == true && !createVirtualSerialPair;
+        var responseEndpoint = useSeparateResponse ? BuildResponseEndpoint(type) : string.Empty;
+        var virtualSerialPeerEndpoint = createVirtualSerialPair
+            ? BuildVirtualSerialPeerEndpoint()
+            : string.Empty;
 
-        var useSeparateResponse = SeparateResponseCheckBox.IsChecked == true;
-        var responseEndpoint = ResponseEndpointTextBox.Text.Trim();
-        if (useSeparateResponse && string.IsNullOrWhiteSpace(responseEndpoint))
-        {
-            throw new InvalidOperationException("Укажите порт ответа или снимите флажок отдельного порта.");
-        }
-
-        ValidateEndpoint(type, requestEndpoint, responseEndpoint, useSeparateResponse);
+        ValidateEndpoint(
+            type,
+            requestEndpoint,
+            responseEndpoint,
+            useSeparateResponse,
+            createVirtualSerialPair,
+            virtualSerialPeerEndpoint);
 
         return new DeviceConfig
         {
@@ -363,6 +374,8 @@ public partial class MainWindow : Window
             RequestEndpoint = requestEndpoint,
             UseSeparateResponseEndpoint = useSeparateResponse,
             ResponseEndpoint = responseEndpoint,
+            CreateVirtualSerialPair = createVirtualSerialPair,
+            VirtualSerialPeerEndpoint = virtualSerialPeerEndpoint,
             ResponseText = ResponseTextBox.Text
         };
     }
@@ -371,13 +384,15 @@ public partial class MainWindow : Window
         DeviceConnectionType type,
         string requestEndpoint,
         string responseEndpoint,
-        bool useSeparateResponse)
+        bool useSeparateResponse,
+        bool createVirtualSerialPair,
+        string virtualSerialPeerEndpoint)
     {
         switch (type)
         {
             case DeviceConnectionType.Tcp:
             case DeviceConnectionType.Udp:
-                EndpointParser.ParseLocalPort(requestEndpoint);
+                EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint);
                 if (useSeparateResponse)
                 {
                     EndpointParser.ParseNetworkEndpoint(responseEndpoint);
@@ -386,10 +401,22 @@ public partial class MainWindow : Window
                 break;
             case DeviceConnectionType.Com:
             case DeviceConnectionType.Usb:
-                EndpointParser.ParseSerialEndpoint(requestEndpoint);
+                var requestSerialEndpoint = EndpointParser.ParseSerialEndpoint(requestEndpoint);
                 if (useSeparateResponse)
                 {
                     EndpointParser.ParseSerialEndpoint(responseEndpoint);
+                }
+
+                if (createVirtualSerialPair)
+                {
+                    var peerSerialEndpoint = EndpointParser.ParseSerialEndpoint(virtualSerialPeerEndpoint);
+                    if (string.Equals(
+                            requestSerialEndpoint.PortName,
+                            peerSerialEndpoint.PortName,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException("Для виртуальной COM-пары укажите два разных порта.");
+                    }
                 }
 
                 break;
@@ -398,50 +425,399 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LoadForm(DeviceViewModel device)
+    private string BuildRequestEndpoint(DeviceConnectionType type)
     {
-        NameTextBox.Text = device.Name;
-        TypeComboBox.SelectedValue = device.Type;
-        RequestEndpointTextBox.Text = device.RequestEndpoint;
-        SeparateResponseCheckBox.IsChecked = device.UseSeparateResponseEndpoint;
-        ResponseEndpointTextBox.Text = device.ResponseEndpoint;
-        ResponseTextBox.Text = device.ResponseText;
+        return type switch
+        {
+            DeviceConnectionType.Tcp or DeviceConnectionType.Udp => BuildNetworkEndpoint(
+                RequestIp1TextBox,
+                RequestIp2TextBox,
+                RequestIp3TextBox,
+                RequestIp4TextBox,
+                RequestNetworkPortTextBox,
+                "запроса"),
+            DeviceConnectionType.Com or DeviceConnectionType.Usb => BuildSerialEndpoint(
+                SerialRequestPortTextBox,
+                SerialBaudRateTextBox,
+                "запроса"),
+            _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
+        };
+    }
+
+    private string BuildResponseEndpoint(DeviceConnectionType type)
+    {
+        return type switch
+        {
+            DeviceConnectionType.Tcp or DeviceConnectionType.Udp => BuildNetworkEndpoint(
+                ResponseIp1TextBox,
+                ResponseIp2TextBox,
+                ResponseIp3TextBox,
+                ResponseIp4TextBox,
+                ResponseNetworkPortTextBox,
+                "ответа"),
+            DeviceConnectionType.Com or DeviceConnectionType.Usb => BuildSerialEndpoint(
+                SerialResponsePortTextBox,
+                SerialResponseBaudRateTextBox,
+                "ответа"),
+            _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
+        };
+    }
+
+    private string BuildVirtualSerialPeerEndpoint()
+    {
+        return BuildSerialEndpoint(
+            VirtualSerialPeerPortTextBox,
+            SerialBaudRateTextBox,
+            "клиента виртуальной пары");
+    }
+
+    private static string BuildNetworkEndpoint(
+        TextBox ip1TextBox,
+        TextBox ip2TextBox,
+        TextBox ip3TextBox,
+        TextBox ip4TextBox,
+        TextBox portTextBox,
+        string endpointRole)
+    {
+        var address = string.Join(
+            ".",
+            ParseIpOctet(ip1TextBox, endpointRole, 1),
+            ParseIpOctet(ip2TextBox, endpointRole, 2),
+            ParseIpOctet(ip3TextBox, endpointRole, 3),
+            ParseIpOctet(ip4TextBox, endpointRole, 4));
+
+        var portText = portTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(portText))
+        {
+            throw new InvalidOperationException($"Укажите порт {endpointRole}.");
+        }
+
+        if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+        {
+            throw new InvalidOperationException($"Порт {endpointRole} должен быть числом.");
+        }
+
+        var endpoint = $"{address}:{portText}";
+        EndpointParser.ParseNetworkEndpoint(endpoint);
+        return endpoint;
+    }
+
+    private static int ParseIpOctet(TextBox textBox, string endpointRole, int index)
+    {
+        var text = textBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new InvalidOperationException($"Заполните {index}-е поле IP для {endpointRole}.");
+        }
+
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var octet)
+            || octet is < 0 or > 255)
+        {
+            throw new InvalidOperationException($"IP для {endpointRole}: поле {index} должно быть числом 0-255.");
+        }
+
+        return octet;
+    }
+
+    private static string BuildSerialEndpoint(TextBox portTextBox, TextBox baudRateTextBox, string endpointRole)
+    {
+        var portName = portTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(portName))
+        {
+            throw new InvalidOperationException($"Укажите COM/USB порт {endpointRole}.");
+        }
+
+        var baudRateText = baudRateTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(baudRateText))
+        {
+            baudRateText = "9600";
+        }
+
+        if (!int.TryParse(baudRateText, NumberStyles.None, CultureInfo.InvariantCulture, out var baudRate)
+            || baudRate <= 0)
+        {
+            throw new InvalidOperationException($"Скорость COM/USB порта {endpointRole} должна быть положительным числом.");
+        }
+
+        var endpoint = $"{portName}:{baudRate}";
+        EndpointParser.ParseSerialEndpoint(endpoint);
+        return endpoint;
+    }
+
+    private void UpdateConnectionPanels()
+    {
+        var type = GetSelectedConnectionType();
+        var isNetwork = IsNetworkType(type);
+        var isSerial = IsSerialType(type);
+
+        NetworkRequestPanel.Visibility = isNetwork ? Visibility.Visible : Visibility.Collapsed;
+        SerialRequestPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
+        VirtualSerialPairCheckBox.Visibility = type == DeviceConnectionType.Com
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        if (type != DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true)
+        {
+            VirtualSerialPairCheckBox.IsChecked = false;
+        }
+
         UpdateResponseEndpointState();
         RefreshEndpointHint();
+    }
+
+    private void ResetEndpointFields()
+    {
+        SetNetworkEndpointFields(
+            IPAddress.Any,
+            string.Empty,
+            RequestIp1TextBox,
+            RequestIp2TextBox,
+            RequestIp3TextBox,
+            RequestIp4TextBox,
+            RequestNetworkPortTextBox);
+        SetNetworkEndpointFields(
+            IPAddress.Loopback,
+            string.Empty,
+            ResponseIp1TextBox,
+            ResponseIp2TextBox,
+            ResponseIp3TextBox,
+            ResponseIp4TextBox,
+            ResponseNetworkPortTextBox);
+
+        SerialRequestPortTextBox.Clear();
+        SerialBaudRateTextBox.Text = "9600";
+        SerialResponsePortTextBox.Clear();
+        SerialResponseBaudRateTextBox.Text = "9600";
+        VirtualSerialPeerPortTextBox.Clear();
+        VirtualSerialPairCheckBox.IsChecked = false;
+    }
+
+    private void LoadRequestEndpointFields(DeviceConfig config)
+    {
+        if (IsNetworkType(config.Type))
+        {
+            LoadNetworkEndpointFields(
+                config.RequestEndpoint,
+                "0.0.0.0",
+                RequestIp1TextBox,
+                RequestIp2TextBox,
+                RequestIp3TextBox,
+                RequestIp4TextBox,
+                RequestNetworkPortTextBox);
+            return;
+        }
+
+        if (IsSerialType(config.Type))
+        {
+            LoadSerialEndpointFields(config.RequestEndpoint, SerialRequestPortTextBox, SerialBaudRateTextBox);
+        }
+    }
+
+    private void LoadResponseEndpointFields(DeviceConfig config)
+    {
+        if (IsNetworkType(config.Type))
+        {
+            LoadNetworkEndpointFields(
+                config.ResponseEndpoint,
+                "127.0.0.1",
+                ResponseIp1TextBox,
+                ResponseIp2TextBox,
+                ResponseIp3TextBox,
+                ResponseIp4TextBox,
+                ResponseNetworkPortTextBox);
+            return;
+        }
+
+        if (IsSerialType(config.Type))
+        {
+            LoadSerialEndpointFields(config.ResponseEndpoint, SerialResponsePortTextBox, SerialResponseBaudRateTextBox);
+        }
+    }
+
+    private static void LoadNetworkEndpointFields(
+        string endpoint,
+        string defaultHost,
+        TextBox ip1TextBox,
+        TextBox ip2TextBox,
+        TextBox ip3TextBox,
+        TextBox ip4TextBox,
+        TextBox portTextBox)
+    {
+        try
+        {
+            var parsedEndpoint = EndpointParser.ParseNetworkEndpoint(endpoint, defaultHost);
+            var addressBytes = parsedEndpoint.Address.GetAddressBytes();
+            if (addressBytes.Length != 4)
+            {
+                parsedEndpoint = EndpointParser.ParseNetworkEndpoint(parsedEndpoint.Port.ToString(CultureInfo.InvariantCulture), defaultHost);
+                addressBytes = parsedEndpoint.Address.GetAddressBytes();
+            }
+
+            SetNetworkEndpointFields(
+                parsedEndpoint.Address,
+                parsedEndpoint.Port.ToString(CultureInfo.InvariantCulture),
+                ip1TextBox,
+                ip2TextBox,
+                ip3TextBox,
+                ip4TextBox,
+                portTextBox);
+        }
+        catch
+        {
+            var fallbackEndpoint = EndpointParser.ParseNetworkEndpoint("0", defaultHost);
+            SetNetworkEndpointFields(
+                fallbackEndpoint.Address,
+                string.Empty,
+                ip1TextBox,
+                ip2TextBox,
+                ip3TextBox,
+                ip4TextBox,
+                portTextBox);
+        }
+    }
+
+    private static void SetNetworkEndpointFields(
+        IPAddress address,
+        string port,
+        TextBox ip1TextBox,
+        TextBox ip2TextBox,
+        TextBox ip3TextBox,
+        TextBox ip4TextBox,
+        TextBox portTextBox)
+    {
+        var bytes = address.GetAddressBytes();
+        if (bytes.Length != 4)
+        {
+            bytes = IPAddress.Any.GetAddressBytes();
+        }
+
+        ip1TextBox.Text = bytes[0].ToString(CultureInfo.InvariantCulture);
+        ip2TextBox.Text = bytes[1].ToString(CultureInfo.InvariantCulture);
+        ip3TextBox.Text = bytes[2].ToString(CultureInfo.InvariantCulture);
+        ip4TextBox.Text = bytes[3].ToString(CultureInfo.InvariantCulture);
+        portTextBox.Text = port;
+    }
+
+    private static void LoadSerialEndpointFields(string endpoint, TextBox portTextBox, TextBox baudRateTextBox)
+    {
+        try
+        {
+            var serialEndpoint = EndpointParser.ParseSerialEndpoint(endpoint);
+            portTextBox.Text = serialEndpoint.PortName;
+            baudRateTextBox.Text = serialEndpoint.BaudRate.ToString(CultureInfo.InvariantCulture);
+        }
+        catch
+        {
+            portTextBox.Text = endpoint.Trim();
+            baudRateTextBox.Text = "9600";
+        }
+    }
+
+    private void LoadVirtualSerialPeerEndpointField(string endpoint)
+    {
+        try
+        {
+            var serialEndpoint = EndpointParser.ParseSerialEndpoint(endpoint);
+            VirtualSerialPeerPortTextBox.Text = serialEndpoint.PortName;
+        }
+        catch
+        {
+            VirtualSerialPeerPortTextBox.Text = endpoint.Trim();
+        }
+    }
+
+    private DeviceConnectionType GetSelectedConnectionType()
+    {
+        return TypeComboBox.SelectedValue is DeviceConnectionType type
+            ? type
+            : DeviceConnectionType.Tcp;
+    }
+
+    private static bool IsNetworkType(DeviceConnectionType type)
+    {
+        return type is DeviceConnectionType.Tcp or DeviceConnectionType.Udp;
+    }
+
+    private static bool IsSerialType(DeviceConnectionType type)
+    {
+        return type is DeviceConnectionType.Com or DeviceConnectionType.Usb;
+    }
+
+    private void LoadForm(DeviceViewModel device)
+    {
+        var config = device.ToConfig();
+
+        NameTextBox.Text = device.Name;
+        TypeComboBox.SelectedValue = device.Type;
+        ResetEndpointFields();
+        LoadRequestEndpointFields(config);
+
+        var useVirtualSerialPair = config.Type == DeviceConnectionType.Com && config.CreateVirtualSerialPair;
+        VirtualSerialPairCheckBox.IsChecked = useVirtualSerialPair;
+        if (useVirtualSerialPair)
+        {
+            LoadVirtualSerialPeerEndpointField(config.VirtualSerialPeerEndpoint);
+        }
+
+        SeparateResponseCheckBox.IsChecked = device.UseSeparateResponseEndpoint && !useVirtualSerialPair;
+        if (SeparateResponseCheckBox.IsChecked == true)
+        {
+            LoadResponseEndpointFields(config);
+        }
+
+        ResponseTextBox.Text = device.ResponseText;
+        UpdateConnectionPanels();
     }
 
     private void ClearForm()
     {
         NameTextBox.Clear();
         TypeComboBox.SelectedValue = DeviceConnectionType.Tcp;
-        RequestEndpointTextBox.Clear();
+        ResetEndpointFields();
         SeparateResponseCheckBox.IsChecked = false;
-        ResponseEndpointTextBox.Clear();
         ResponseTextBox.Clear();
-        UpdateResponseEndpointState();
-        RefreshEndpointHint();
+        UpdateConnectionPanels();
         SaveDeviceButton.Content = "Добавить";
     }
 
     private void UpdateResponseEndpointState()
     {
-        var enabled = SeparateResponseCheckBox.IsChecked == true;
-        ResponseEndpointTextBox.IsEnabled = enabled;
-        if (!enabled)
+        var type = GetSelectedConnectionType();
+        var useVirtualSerialPair = type == DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true;
+        if (useVirtualSerialPair && SeparateResponseCheckBox.IsChecked == true)
         {
-            ResponseEndpointTextBox.Text = string.Empty;
+            SeparateResponseCheckBox.IsChecked = false;
+            return;
         }
+
+        SeparateResponseCheckBox.IsEnabled = !useVirtualSerialPair;
+        var useSeparateResponse = SeparateResponseCheckBox.IsChecked == true && !useVirtualSerialPair;
+
+        NetworkResponsePanel.Visibility = IsNetworkType(type) && useSeparateResponse
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        SerialResponsePanel.Visibility = IsSerialType(type) && useSeparateResponse
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        VirtualSerialPeerPanel.Visibility = useVirtualSerialPair
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void RefreshEndpointHint()
     {
-        if (TypeComboBox.SelectedValue is DeviceConnectionType.Com or DeviceConnectionType.Usb)
+        var type = GetSelectedConnectionType();
+        if (type == DeviceConnectionType.Com && VirtualSerialPairCheckBox.IsChecked == true)
         {
-            EndpointHintTextBlock.Text = "COM/USB формат: COM3 или COM3:9600. Для USB используется режим USB-serial, когда устройство видно в Windows как последовательный порт.";
+            EndpointHintTextBlock.Text = "Виртуальная COM-пара требует установленного драйвера com0com. Эмулятор открывает первый порт, клиентская программа подключается ко второму.";
+        }
+        else if (type is DeviceConnectionType.Com or DeviceConnectionType.Usb)
+        {
+            EndpointHintTextBlock.Text = "COM/USB: укажите имя порта и скорость. Для USB используется режим USB-serial, когда устройство видно в Windows как последовательный порт.";
         }
         else
         {
-            EndpointHintTextBlock.Text = "TCP/UDP вход: 5000 или 127.0.0.1:5000. Отдельный ответ: host:port, например 127.0.0.1:6000.";
+            EndpointHintTextBlock.Text = "TCP/UDP: IP 0.0.0.0 слушает все локальные интерфейсы. Для подключения с другого ПК используйте реальный IP этого компьютера.";
         }
     }
 

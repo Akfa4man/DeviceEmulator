@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using DeviceEmulator.Models;
@@ -22,14 +23,14 @@ public sealed class UdpDeviceConnection : IDeviceConnection
 
     public Task StartAsync()
     {
-        var port = EndpointParser.ParseLocalPort(_config.RequestEndpoint);
+        var endpoint = EndpointParser.ParseLocalNetworkEndpoint(_config.RequestEndpoint);
         _cts = new CancellationTokenSource();
-        _listener = new UdpClient(port);
+        _listener = new UdpClient(endpoint);
         _receiveLoopTask = Task.Run(() => ReceiveLoopAsync(_cts.Token));
 
         _logger.Log(
             LogCategory.ConnectionInfo,
-            $"UDP: прослушивание порта {port} запущено.",
+            $"UDP: прослушивание {endpoint} запущено.",
             _config.Id,
             _config.Name);
 

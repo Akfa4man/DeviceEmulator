@@ -24,6 +24,9 @@ public sealed class SerialDeviceConnection : IDeviceConnection
 
     public Task StartAsync()
     {
+        VirtualSerialPairManager.EnsurePairIfRequested(_config, _logger);
+
+        _stopping = false;
         var requestEndpoint = EndpointParser.ParseSerialEndpoint(_config.RequestEndpoint);
         _requestPort = CreatePort(requestEndpoint);
         _requestPort.DataReceived += OnDataReceived;
