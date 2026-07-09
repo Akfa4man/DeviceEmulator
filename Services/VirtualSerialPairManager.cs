@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using DeviceEmulator.Models;
+using Microsoft.Win32;
 
 namespace DeviceEmulator.Services;
 
@@ -517,7 +518,7 @@ foreach ($port in $ports) {
 
     private static string? FindSetupcPath()
     {
-        foreach (var candidate in GetSetupcCandidates())
+        foreach (var candidate in GetSetupcCandidates().Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
@@ -536,23 +537,172 @@ foreach ($port in $ports) {
 
     private static IEnumerable<string> GetSetupcCandidates()
     {
+        foreach (var candidate in GetSetupcCandidatesFromRegistry())
+        {
+            yield return candidate;
+        }
+
+        var com0comHome = Environment.GetEnvironmentVariable("COM0COM_HOME");
+        if (!string.IsNullOrWhiteSpace(com0comHome))
+        {
+            foreach (var candidate in GetSetupcCandidatesFromDirectory(com0comHome))
+            {
+                yield return candidate;
+            }
+        }
+
         var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            yield return Path.Combine(directory.Trim(), "setupc.exe");
+            foreach (var candidate in GetSetupcCandidatesFromDirectory(directory.Trim()))
+            {
+                yield return candidate;
+            }
         }
 
         var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         if (!string.IsNullOrWhiteSpace(programFilesX86))
         {
-            yield return Path.Combine(programFilesX86, "com0com", "setupc.exe");
+            foreach (var candidate in GetSetupcCandidatesFromDirectory(Path.Combine(programFilesX86, "com0com")))
+            {
+                yield return candidate;
+            }
         }
 
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!string.IsNullOrWhiteSpace(programFiles))
         {
-            yield return Path.Combine(programFiles, "com0com", "setupc.exe");
+            foreach (var candidate in GetSetupcCandidatesFromDirectory(Path.Combine(programFiles, "com0com")))
+            {
+                yield return candidate;
+            }
         }
+    }
+
+    private static IEnumerable<string> GetSetupcCandidatesFromRegistry()
+    {
+        var candidates = new List<string>();
+        var views = Environment.Is64BitOperatingSystem
+            ? new[] { RegistryView.Registry64, RegistryView.Registry32 }
+            : new[] { RegistryView.Default };
+        var hives = new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser };
+
+        foreach (var hive in hives)
+        {
+            foreach (var view in views)
+            {
+                AddSetupcCandidatesFromUninstallRegistry(candidates, hive, view);
+            }
+        }
+
+        return candidates;
+    }
+
+    private static void AddSetupcCandidatesFromUninstallRegistry(
+        ICollection<string> candidates,
+        RegistryHive hive,
+        RegistryView view)
+    {
+        const string uninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+
+        try
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+            using var uninstallKey = baseKey.OpenSubKey(uninstallPath);
+            if (uninstallKey is null)
+            {
+                return;
+            }
+
+            foreach (var subKeyName in uninstallKey.GetSubKeyNames())
+            {
+                using var appKey = uninstallKey.OpenSubKey(subKeyName);
+                if (appKey is null)
+                {
+                    continue;
+                }
+
+                var displayName = appKey.GetValue("DisplayName") as string;
+                if (!ContainsCom0com(displayName) && !ContainsCom0com(subKeyName))
+                {
+                    continue;
+                }
+
+                AddSetupcCandidatesFromDirectory(candidates, appKey.GetValue("InstallLocation") as string);
+                AddSetupcCandidatesFromCommand(candidates, appKey.GetValue("DisplayIcon") as string);
+                AddSetupcCandidatesFromCommand(candidates, appKey.GetValue("UninstallString") as string);
+                AddSetupcCandidatesFromCommand(candidates, appKey.GetValue("QuietUninstallString") as string);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static bool ContainsCom0com(string? value)
+    {
+        return value?.Contains("com0com", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static IEnumerable<string> GetSetupcCandidatesFromDirectory(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            yield break;
+        }
+
+        yield return Path.Combine(directory.Trim().Trim('"'), "setupc.exe");
+    }
+
+    private static void AddSetupcCandidatesFromDirectory(ICollection<string> candidates, string? directory)
+    {
+        foreach (var candidate in GetSetupcCandidatesFromDirectory(directory ?? string.Empty))
+        {
+            candidates.Add(candidate);
+        }
+    }
+
+    private static void AddSetupcCandidatesFromCommand(ICollection<string> candidates, string? command)
+    {
+        var executablePath = ExtractExecutablePath(command);
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return;
+        }
+
+        if (string.Equals(Path.GetFileName(executablePath), "setupc.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            candidates.Add(executablePath);
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(executablePath);
+        AddSetupcCandidatesFromDirectory(candidates, directory);
+    }
+
+    private static string? ExtractExecutablePath(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return null;
+        }
+
+        var trimmed = command.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            var closingQuoteIndex = trimmed.IndexOf('"', 1);
+            return closingQuoteIndex > 1
+                ? trimmed[1..closingQuoteIndex]
+                : null;
+        }
+
+        var exeIndex = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (exeIndex >= 0)
+        {
+            return trimmed[..(exeIndex + 4)].Trim().TrimEnd(',');
+        }
+
+        return Directory.Exists(trimmed) ? null : trimmed;
     }
 
     private static SetupcResult RunSetupcWithOutput(string setupcPath, params string[] arguments)
@@ -733,7 +883,7 @@ try {
             return new SetupcResult(
                 -1,
                 string.Empty,
-                "setupc.exe не найден. Установите com0com в стандартный каталог или добавьте setupc.exe в PATH.");
+                "setupc.exe не найден. Приложение проверило реестр установки com0com, COM0COM_HOME, PATH и стандартные каталоги Program Files.");
         }
 
         var com0comDirectory = Path.GetDirectoryName(setupcPath);
