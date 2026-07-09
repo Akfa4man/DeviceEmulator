@@ -1,0 +1,148 @@
+using System.Net.Sockets;
+using System.Text;
+using DeviceEmulator.Models;
+using DeviceEmulator.Services;
+
+namespace DeviceEmulator.Connections;
+
+public sealed class UdpDeviceConnection : IDeviceConnection
+{
+    private readonly DeviceConfig _config;
+    private readonly SessionLogger _logger;
+    private CancellationTokenSource? _cts;
+    private UdpClient? _listener;
+    private UdpClient? _sender;
+    private Task? _receiveLoopTask;
+
+    public UdpDeviceConnection(DeviceConfig config, SessionLogger logger)
+    {
+        _config = config;
+        _logger = logger;
+    }
+
+    public Task StartAsync()
+    {
+        var port = EndpointParser.ParseLocalPort(_config.RequestEndpoint);
+        _cts = new CancellationTokenSource();
+        _listener = new UdpClient(port);
+        _receiveLoopTask = Task.Run(() => ReceiveLoopAsync(_cts.Token));
+
+        _logger.Log(
+            LogCategory.ConnectionInfo,
+            $"UDP: прослушивание порта {port} запущено.",
+            _config.Id,
+            _config.Name);
+
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync()
+    {
+        if (_cts is null && _listener is null && _receiveLoopTask is null)
+        {
+            return;
+        }
+
+        _cts?.Cancel();
+        _listener?.Close();
+        _sender?.Close();
+
+        if (_receiveLoopTask is not null)
+        {
+            await AwaitWithoutThrowingAsync(_receiveLoopTask);
+        }
+
+        _listener?.Dispose();
+        _sender?.Dispose();
+        _cts?.Dispose();
+
+        _listener = null;
+        _sender = null;
+        _cts = null;
+        _receiveLoopTask = null;
+
+        _logger.Log(
+            LogCategory.ConnectionInfo,
+            "UDP: соединение остановлено.",
+            _config.Id,
+            _config.Name);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+    }
+
+    private async Task ReceiveLoopAsync(CancellationToken token)
+    {
+        if (_listener is null)
+        {
+            return;
+        }
+
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var result = await _listener.ReceiveAsync(token);
+                var requestText = Encoding.UTF8.GetString(result.Buffer);
+
+                _logger.Log(
+                    LogCategory.ConnectionInfo,
+                    $"UDP: от {result.RemoteEndPoint} получено {result.Buffer.Length} байт: {requestText}",
+                    _config.Id,
+                    _config.Name);
+
+                var responseBytes = Encoding.UTF8.GetBytes(_config.ResponseText ?? string.Empty);
+
+                if (_config.UseSeparateResponseEndpoint)
+                {
+                    _sender ??= new UdpClient();
+                    var responseEndpoint = EndpointParser.ParseNetworkEndpoint(_config.ResponseEndpoint);
+                    await _sender.SendAsync(responseBytes, responseBytes.Length, responseEndpoint);
+                }
+                else
+                {
+                    await _listener.SendAsync(responseBytes, responseBytes.Length, result.RemoteEndPoint);
+                }
+
+                _logger.Log(
+                    LogCategory.ConnectionInfo,
+                    $"UDP: отправлено {responseBytes.Length} байт.",
+                    _config.Id,
+                    _config.Name);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (SocketException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.Log(
+                    LogCategory.ConnectionError,
+                    $"UDP: ошибка обмена: {ex.Message}",
+                    _config.Id,
+                    _config.Name);
+            }
+        }
+    }
+
+    private static async Task AwaitWithoutThrowingAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+        }
+    }
+}

@@ -1,0 +1,46 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DeviceEmulator.Models;
+
+namespace DeviceEmulator.Services;
+
+public sealed class DeviceConfigStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public IReadOnlyList<DeviceConfig> Load()
+    {
+        AppPaths.EnsureCreated();
+
+        if (!File.Exists(AppPaths.ConfigFile))
+        {
+            return Array.Empty<DeviceConfig>();
+        }
+
+        var json = File.ReadAllText(AppPaths.ConfigFile);
+        var configs = JsonSerializer.Deserialize<List<DeviceConfig>>(json, JsonOptions) ?? [];
+
+        foreach (var config in configs)
+        {
+            if (config.Id == Guid.Empty)
+            {
+                config.Id = Guid.NewGuid();
+            }
+        }
+
+        return configs;
+    }
+
+    public void Save(IEnumerable<DeviceConfig> configs)
+    {
+        AppPaths.EnsureCreated();
+
+        var json = JsonSerializer.Serialize(configs, JsonOptions);
+        File.WriteAllText(AppPaths.ConfigFile, json);
+    }
+}
