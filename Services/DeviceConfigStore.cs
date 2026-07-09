@@ -31,6 +31,9 @@ public sealed class DeviceConfigStore
             {
                 config.Id = Guid.NewGuid();
             }
+
+            config.UseSeparateResponseEndpoint = false;
+            config.ResponseEndpoint = string.Empty;
         }
 
         return configs;
