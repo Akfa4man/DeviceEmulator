@@ -16,6 +16,8 @@
             <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="MaxLength" Value="3" />
+            <EventSetter Event="GotKeyboardFocus" Handler="EndpointTextBox_GotKeyboardFocus" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="EndpointTextBox_PreviewMouseLeftButtonDown" />
         </Style>
         <Style x:Key="EndpointPartLabelStyle" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -24,6 +26,8 @@
         <Style x:Key="EndpointFieldTextBoxStyle" TargetType="TextBox">
             <Setter Property="Width" Value="82" />
             <Setter Property="Margin" Value="0,0,10,0" />
+            <EventSetter Event="GotKeyboardFocus" Handler="EndpointTextBox_GotKeyboardFocus" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="EndpointTextBox_PreviewMouseLeftButtonDown" />
         </Style>
     </Window.Resources>
     <Grid Margin="12">
@@ -158,7 +162,9 @@
                         <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
                         <TextBox x:Name="RequestNetworkPortTextBox"
                                  Width="68"
-                                 Margin="0" />
+                                 Margin="0"
+                                 GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                 PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
                     </WrapPanel>
                 </Grid>
 
@@ -185,7 +191,9 @@
                             <TextBlock Text="Скорость:" Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="SerialBaudRateTextBox"
                                      Width="74"
-                                     Margin="0,0,10,0" />
+                                     Margin="0,0,10,0"
+                                     GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                     PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
                         </WrapPanel>
                         <WrapPanel x:Name="VirtualSerialPeerPanel"
                                    Margin="0,7,0,0"

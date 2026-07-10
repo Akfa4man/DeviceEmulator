@@ -6,6 +6,7 @@ using System.IO.Ports;
 using System.Net;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using DeviceEmulator.Connections;
 using DeviceEmulator.Models;
@@ -298,6 +299,25 @@ public partial class MainWindow : Window
     private void LogCategoryComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         RefreshVisibleLogs();
+    }
+
+    private void EndpointTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            textBox.SelectAll();
+        }
+    }
+
+    private void EndpointTextBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not TextBox textBox || textBox.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        textBox.Focus();
     }
 
     private void ClearLogs_Click(object sender, RoutedEventArgs e)
