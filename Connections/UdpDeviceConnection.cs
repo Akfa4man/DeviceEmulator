@@ -29,8 +29,21 @@ public sealed class UdpDeviceConnection : IDeviceConnection
     public Task StartAsync()
     {
         var endpoint = EndpointParser.ParseLocalNetworkEndpoint(_config.RequestEndpoint);
+        var listener = new UdpClient(endpoint.AddressFamily);
+
+        try
+        {
+            listener.Client.ExclusiveAddressUse = true;
+            listener.Client.Bind(endpoint);
+        }
+        catch
+        {
+            listener.Dispose();
+            throw;
+        }
+
         _cts = new CancellationTokenSource();
-        _listener = new UdpClient(endpoint);
+        _listener = listener;
         _receiveLoopTask = Task.Run(() => ReceiveLoopAsync(_cts.Token));
 
         _logger.Log(
