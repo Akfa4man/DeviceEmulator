@@ -189,6 +189,11 @@ public partial class MainWindow : Window
         try
         {
             config = BuildConfigFromForm(selectedDevice?.Id ?? Guid.NewGuid());
+            if (selectedDevice is null)
+            {
+                NetworkEndpointPreflight.EnsureCanOpenRequestEndpoint(config.Type, config.RequestEndpoint);
+            }
+
             PrepareConfigForSave(config, selectedDevice);
         }
         catch (Exception ex)
