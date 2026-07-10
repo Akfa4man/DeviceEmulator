@@ -22,6 +22,11 @@ public sealed class SerialDeviceConnection : IDeviceConnection
         _transportName = transportName;
     }
 
+    public void UpdateResponseTable(IEnumerable<ResponseTableEntry> responseTable)
+    {
+        _config.UpdateResponseTable(responseTable);
+    }
+
     public Task StartAsync()
     {
         try

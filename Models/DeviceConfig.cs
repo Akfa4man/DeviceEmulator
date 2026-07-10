@@ -34,6 +34,12 @@ public sealed class DeviceConfig
 
     public string ResponseText { get; set; } = string.Empty;
 
+    public void UpdateResponseTable(IEnumerable<ResponseTableEntry> responseTable)
+    {
+        ResponseTable = responseTable.Select(entry => entry.Clone()).ToList();
+        ResponseText = ResponseTable.FirstOrDefault(row => string.IsNullOrEmpty(row.RequestText))?.ResponseText ?? string.Empty;
+    }
+
     public DeviceConfig Clone()
     {
         return new DeviceConfig
