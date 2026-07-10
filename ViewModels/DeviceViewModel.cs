@@ -49,6 +49,8 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
 
     public string VirtualSerialPeerEndpoint => _config.VirtualSerialPeerEndpoint;
 
+    public IReadOnlyList<ResponseTableEntry> ResponseTable => _config.ResponseTable;
+
     public string ResponseText => _config.ResponseText;
 
     public string SerialSettingsDisplay => _config.Type is DeviceConnectionType.Com or DeviceConnectionType.Usb
@@ -102,6 +104,7 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ResponseEndpoint));
         OnPropertyChanged(nameof(CreateVirtualSerialPair));
         OnPropertyChanged(nameof(VirtualSerialPeerEndpoint));
+        OnPropertyChanged(nameof(ResponseTable));
         OnPropertyChanged(nameof(ResponseText));
         OnPropertyChanged(nameof(SerialSettingsDisplay));
         OnPropertyChanged(nameof(ResponseMode));

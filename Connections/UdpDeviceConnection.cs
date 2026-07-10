@@ -94,7 +94,7 @@ public sealed class UdpDeviceConnection : IDeviceConnection
                     _config.Id,
                     _config.Name);
 
-                var responseBytes = Encoding.UTF8.GetBytes(_config.ResponseText ?? string.Empty);
+                var responseBytes = Encoding.UTF8.GetBytes(ResponseTableMatcher.GetResponse(_config, requestText));
 
                 if (_config.UseSeparateResponseEndpoint)
                 {
