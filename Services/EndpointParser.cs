@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace DeviceEmulator.Services;
 
@@ -38,7 +40,9 @@ public static class EndpointParser
 
     public static IPEndPoint ParseLocalNetworkEndpoint(string endpoint)
     {
-        return ParseNetworkEndpoint(endpoint, "0.0.0.0");
+        var parsedEndpoint = ParseNetworkEndpoint(endpoint, "0.0.0.0");
+        ValidateLocalBindAddress(parsedEndpoint.Address);
+        return parsedEndpoint;
     }
 
     public static IPEndPoint ParseNetworkEndpoint(string endpoint, string defaultHost = "127.0.0.1")
@@ -84,7 +88,7 @@ public static class EndpointParser
         else
         {
             var addresses = Dns.GetHostAddresses(host);
-            address = addresses.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
                 ?? addresses.FirstOrDefault()
                 ?? throw new FormatException($"Не удалось определить IP-адрес для {host}.");
         }
@@ -126,5 +130,67 @@ public static class EndpointParser
         }
 
         return port;
+    }
+
+    private static void ValidateLocalBindAddress(IPAddress address)
+    {
+        if (IPAddress.Any.Equals(address) || IPAddress.IPv6Any.Equals(address))
+        {
+            return;
+        }
+
+        var localAddresses = GetLocalBindAddresses().ToArray();
+        if (localAddresses.Contains(address))
+        {
+            return;
+        }
+
+        if (address.IsIPv4MappedToIPv6 && localAddresses.Contains(address.MapToIPv4()))
+        {
+            return;
+        }
+
+        var availableAddresses = localAddresses
+            .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
+            .Select(a => a.ToString())
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var availableText = availableAddresses.Length > 0
+            ? string.Join(", ", availableAddresses)
+            : "локальные IPv4-адреса не найдены";
+
+        throw new InvalidOperationException(
+            $"IP {address} не назначен этому компьютеру. " +
+            $"Укажите 0.0.0.0 для прослушивания всех интерфейсов или один из локальных IPv4-адресов: {availableText}.");
+    }
+
+    private static IEnumerable<IPAddress> GetLocalBindAddresses()
+    {
+        yield return IPAddress.Loopback;
+        yield return IPAddress.IPv6Loopback;
+
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus != OperationalStatus.Up)
+            {
+                continue;
+            }
+
+            var properties = networkInterface.GetIPProperties();
+            foreach (var unicastAddress in properties.UnicastAddresses)
+            {
+                if (unicastAddress.DuplicateAddressDetectionState is
+                    DuplicateAddressDetectionState.Duplicate or
+                    DuplicateAddressDetectionState.Invalid or
+                    DuplicateAddressDetectionState.Tentative)
+                {
+                    continue;
+                }
+
+                yield return unicastAddress.Address;
+            }
+        }
     }
 }
