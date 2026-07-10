@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -21,7 +22,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<Guid, IDeviceConnection> _activeConnections = [];
     private readonly SessionLogger _logger = new();
     private readonly List<LogEntry> _screenLogEntries = [];
+    private readonly HashSet<ResponseTableEntry> _trackedResponseTableRows = [];
     private bool _isClosing;
+    private bool _isLoadingResponseTable;
 
     public MainWindow()
     {
@@ -69,6 +72,7 @@ public partial class MainWindow : Window
         ];
 
         DataContext = this;
+        ResponseTableRows.CollectionChanged += ResponseTableRows_CollectionChanged;
         TypeComboBox.ItemsSource = ConnectionTypes;
         TypeComboBox.SelectedValue = DeviceConnectionType.Tcp;
         SerialDataBitsComboBox.ItemsSource = SerialDataBitsOptions;
@@ -85,6 +89,7 @@ public partial class MainWindow : Window
         ResetEndpointFields();
         LoadDevices();
         UpdateConnectionPanels();
+        UpdateResponseTableSaveButtonState();
         UpdateStatusText();
 
         _logger.Log(LogCategory.ProgramInfo, "Программа запущена.");
@@ -221,6 +226,50 @@ public partial class MainWindow : Window
 
         RefreshDeviceFilters();
         SaveDevices();
+        UpdateResponseTableSaveButtonState();
+    }
+
+    private void SaveResponseTable_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedDevice = SelectedDevice;
+        if (selectedDevice is null)
+        {
+            MessageBox.Show(
+                this,
+                "Выберите соединение, для которого нужно сохранить таблицу ответов.",
+                "Соединение не выбрано",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        if (!HasUnsavedResponseTableChanges())
+        {
+            UpdateResponseTableSaveButtonState();
+            return;
+        }
+
+        List<ResponseTableEntry> responseTable;
+        try
+        {
+            responseTable = BuildResponseTable();
+        }
+        catch (Exception ex)
+        {
+            _logger.Log(LogCategory.ProgramError, $"Ошибка в таблице ответов: {ex.Message}");
+            MessageBox.Show(this, ex.Message, "Ошибка в таблице ответов", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        selectedDevice.UpdateResponseTable(responseTable);
+        if (_activeConnections.TryGetValue(selectedDevice.Id, out var connection))
+        {
+            connection.UpdateResponseTable(responseTable);
+        }
+
+        SaveDevices();
+        UpdateResponseTableSaveButtonState();
+        _logger.Log(LogCategory.ProgramInfo, $"Таблица ответов соединения \"{selectedDevice.Name}\" сохранена.");
     }
 
     private void DevicesGrid_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -228,6 +277,7 @@ public partial class MainWindow : Window
         if (SelectedDevice is null)
         {
             SaveDeviceButton.Content = "Добавить";
+            UpdateResponseTableSaveButtonState();
             return;
         }
 
@@ -472,14 +522,7 @@ public partial class MainWindow : Window
         ResponseTableGrid.CommitEdit(DataGridEditingUnit.Row, true);
         RemoveDuplicateResponseRequests(showMessage: false);
 
-        var responseTable = ResponseTableRows
-            .Select(row => new ResponseTableEntry
-            {
-                RequestText = row.RequestText ?? string.Empty,
-                ResponseText = row.ResponseText ?? string.Empty
-            })
-            .Where(row => !string.IsNullOrWhiteSpace(row.RequestText) || !string.IsNullOrWhiteSpace(row.ResponseText))
-            .ToList();
+        var responseTable = CreateResponseTableSnapshot();
 
         var duplicateRequest = responseTable
             .GroupBy(row => row.RequestText, StringComparer.Ordinal)
@@ -494,6 +537,115 @@ public partial class MainWindow : Window
         }
 
         return responseTable;
+    }
+
+    private List<ResponseTableEntry> CreateResponseTableSnapshot()
+    {
+        return ResponseTableRows
+            .Select(row => new ResponseTableEntry
+            {
+                RequestText = row.RequestText ?? string.Empty,
+                ResponseText = row.ResponseText ?? string.Empty
+            })
+            .Where(row => !string.IsNullOrWhiteSpace(row.RequestText) || !string.IsNullOrWhiteSpace(row.ResponseText))
+            .ToList();
+    }
+
+    private bool HasUnsavedResponseTableChanges()
+    {
+        if (SelectedDevice is null)
+        {
+            return false;
+        }
+
+        var currentTable = CreateResponseTableSnapshot();
+        var savedTable = SelectedDevice.ResponseTable;
+        if (currentTable.Count != savedTable.Count)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < currentTable.Count; i++)
+        {
+            if (!string.Equals(currentTable[i].RequestText, savedTable[i].RequestText ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(currentTable[i].ResponseText, savedTable[i].ResponseText ?? string.Empty, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void UpdateResponseTableSaveButtonState()
+    {
+        SaveResponseTableButton.IsEnabled = HasUnsavedResponseTableChanges();
+    }
+
+    private void ResponseTableRows_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var row in _trackedResponseTableRows.ToList())
+            {
+                UntrackResponseTableRow(row);
+            }
+
+            foreach (var row in ResponseTableRows)
+            {
+                TrackResponseTableRow(row);
+            }
+        }
+        else
+        {
+            if (e.OldItems is not null)
+            {
+                foreach (var row in e.OldItems.OfType<ResponseTableEntry>())
+                {
+                    UntrackResponseTableRow(row);
+                }
+            }
+
+            if (e.NewItems is not null)
+            {
+                foreach (var row in e.NewItems.OfType<ResponseTableEntry>())
+                {
+                    TrackResponseTableRow(row);
+                }
+            }
+        }
+
+        if (!_isLoadingResponseTable)
+        {
+            UpdateResponseTableSaveButtonState();
+        }
+    }
+
+    private void TrackResponseTableRow(ResponseTableEntry row)
+    {
+        if (_trackedResponseTableRows.Add(row))
+        {
+            row.PropertyChanged += ResponseTableRow_PropertyChanged;
+        }
+    }
+
+    private void UntrackResponseTableRow(ResponseTableEntry row)
+    {
+        if (_trackedResponseTableRows.Remove(row))
+        {
+            row.PropertyChanged -= ResponseTableRow_PropertyChanged;
+        }
+    }
+
+    private void ResponseTableRow_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_isLoadingResponseTable
+            || e.PropertyName is not (nameof(ResponseTableEntry.RequestText) or nameof(ResponseTableEntry.ResponseText)))
+        {
+            return;
+        }
+
+        UpdateResponseTableSaveButtonState();
     }
 
     private void RemoveDuplicateResponseRequests(bool showMessage)
@@ -983,27 +1135,37 @@ public partial class MainWindow : Window
         ResponseTableRows.Clear();
         UpdateConnectionPanels();
         SaveDeviceButton.Content = "Добавить";
+        UpdateResponseTableSaveButtonState();
     }
 
     private void LoadResponseTable(DeviceConfig config)
     {
-        ResponseTableRows.Clear();
-
-        if (config.ResponseTable.Count == 0 && !string.IsNullOrEmpty(config.ResponseText))
+        _isLoadingResponseTable = true;
+        try
         {
-            ResponseTableRows.Add(new ResponseTableEntry
+            ResponseTableRows.Clear();
+
+            if (config.ResponseTable.Count == 0 && !string.IsNullOrEmpty(config.ResponseText))
             {
-                ResponseText = config.ResponseText
-            });
-            return;
-        }
+                ResponseTableRows.Add(new ResponseTableEntry
+                {
+                    ResponseText = config.ResponseText
+                });
+                return;
+            }
 
-        foreach (var entry in config.ResponseTable)
+            foreach (var entry in config.ResponseTable)
+            {
+                ResponseTableRows.Add(entry.Clone());
+            }
+
+            RemoveDuplicateResponseRequests(showMessage: false);
+        }
+        finally
         {
-            ResponseTableRows.Add(entry.Clone());
+            _isLoadingResponseTable = false;
+            UpdateResponseTableSaveButtonState();
         }
-
-        RemoveDuplicateResponseRequests(showMessage: false);
     }
 
     private void UpdateSerialPanelState()

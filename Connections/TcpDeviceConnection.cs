@@ -22,6 +22,11 @@ public sealed class TcpDeviceConnection : IDeviceConnection
         _logger = logger;
     }
 
+    public void UpdateResponseTable(IEnumerable<ResponseTableEntry> responseTable)
+    {
+        _config.UpdateResponseTable(responseTable);
+    }
+
     public Task StartAsync()
     {
         var endpoint = EndpointParser.ParseLocalNetworkEndpoint(_config.RequestEndpoint);

@@ -249,10 +249,12 @@
                                     Height="24"
                                     Margin="0,0,8,0"
                                     Click="RemoveResponseTableRow_Click" />
-                            <Button Content="Save"
+                            <Button x:Name="SaveResponseTableButton"
+                                    Content="Save"
                                     Width="58"
                                     Height="24"
-                                    Click="SaveDevice_Click" />
+                                    IsEnabled="False"
+                                    Click="SaveResponseTable_Click" />
                         </StackPanel>
                     </Grid>
                     <DataGrid x:Name="ResponseTableGrid"

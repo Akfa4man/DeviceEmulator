@@ -111,6 +111,13 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ResponseEndpointDisplay));
     }
 
+    public void UpdateResponseTable(IEnumerable<ResponseTableEntry> responseTable)
+    {
+        _config.UpdateResponseTable(responseTable);
+        OnPropertyChanged(nameof(ResponseTable));
+        OnPropertyChanged(nameof(ResponseText));
+    }
+
     public static string GetTypeDisplayName(DeviceConnectionType type)
     {
         return type switch
