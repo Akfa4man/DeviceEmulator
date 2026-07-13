@@ -4,6 +4,10 @@ namespace DeviceEmulator.Models;
 
 public sealed class DeviceConfig
 {
+    public const ushort DefaultUsbVendorId = 0xCAFE;
+
+    public const ushort DefaultUsbProductId = 0x4001;
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public string Name { get; set; } = string.Empty;
@@ -29,6 +33,10 @@ public sealed class DeviceConfig
     public Parity SerialParity { get; set; } = Parity.None;
 
     public StopBits SerialStopBits { get; set; } = StopBits.One;
+
+    public ushort UsbVendorId { get; set; } = DefaultUsbVendorId;
+
+    public ushort UsbProductId { get; set; } = DefaultUsbProductId;
 
     public List<ResponseTableEntry> ResponseTable { get; set; } = [];
 
@@ -57,6 +65,8 @@ public sealed class DeviceConfig
             SerialDataBits = SerialDataBits,
             SerialParity = SerialParity,
             SerialStopBits = SerialStopBits,
+            UsbVendorId = UsbVendorId,
+            UsbProductId = UsbProductId,
             ResponseTable = ResponseTable.Select(entry => entry.Clone()).ToList(),
             ResponseText = ResponseText
         };

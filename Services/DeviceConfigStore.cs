@@ -34,10 +34,33 @@ public sealed class DeviceConfigStore
 
             config.UseSeparateResponseEndpoint = false;
             config.ResponseEndpoint = string.Empty;
+            NormalizeUsbIdentity(config);
             NormalizeResponseTable(config);
         }
 
         return configs;
+    }
+
+    private static void NormalizeUsbIdentity(DeviceConfig config)
+    {
+        if (config.Type != DeviceConnectionType.Usb)
+        {
+            return;
+        }
+
+        if (config.UsbVendorId == 0)
+        {
+            config.UsbVendorId = DeviceConfig.DefaultUsbVendorId;
+        }
+
+        if (config.UsbProductId == 0)
+        {
+            config.UsbProductId = DeviceConfig.DefaultUsbProductId;
+        }
+
+        config.RequestEndpoint = UsbDeviceIdentity.Format(config.UsbVendorId, config.UsbProductId);
+        config.CreateVirtualSerialPair = false;
+        config.VirtualSerialPeerEndpoint = string.Empty;
     }
 
     public void Save(IEnumerable<DeviceConfig> configs)

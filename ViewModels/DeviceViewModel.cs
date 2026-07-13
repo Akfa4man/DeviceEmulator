@@ -53,9 +53,13 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
 
     public string ResponseText => _config.ResponseText;
 
-    public string SerialSettingsDisplay => _config.Type is DeviceConnectionType.Com or DeviceConnectionType.Usb
-        ? $"{_config.SerialDataBits}/{GetParityDisplayName(_config.SerialParity)}/{GetStopBitsDisplayName(_config.SerialStopBits)}"
-        : string.Empty;
+    public string SerialSettingsDisplay => _config.Type switch
+    {
+        DeviceConnectionType.Com =>
+            $"{_config.SerialDataBits}/{GetParityDisplayName(_config.SerialParity)}/{GetStopBitsDisplayName(_config.SerialStopBits)}",
+        DeviceConnectionType.Usb => "Bulk OUT 01 / IN 81",
+        _ => string.Empty
+    };
 
     public string ResponseMode => _config.UseSeparateResponseEndpoint ? "Отдельный порт" : "Тот же порт";
 

@@ -100,7 +100,7 @@ public static class EndpointParser
     {
         if (string.IsNullOrWhiteSpace(endpoint))
         {
-            throw new FormatException("COM/USB порт не указан.");
+            throw new FormatException("COM-порт не указан.");
         }
 
         var parts = endpoint.Trim()
@@ -108,7 +108,7 @@ public static class EndpointParser
 
         if (parts.Length == 0)
         {
-            throw new FormatException("COM/USB порт не указан.");
+            throw new FormatException("COM-порт не указан.");
         }
 
         var portName = parts[0];
@@ -116,7 +116,7 @@ public static class EndpointParser
 
         if (parts.Length > 1 && !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out baudRate))
         {
-            throw new FormatException("Скорость COM/USB порта должна быть числом, например COM3:9600.");
+            throw new FormatException("Скорость COM-порта должна быть числом, например COM3:9600.");
         }
 
         return new SerialEndpoint(portName, baudRate);

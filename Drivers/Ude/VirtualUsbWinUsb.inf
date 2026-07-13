@@ -1,0 +1,33 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=USBDevice
+ClassGuid={88bae032-5a81-49f0-bc3d-a4ff138216d6}
+Provider=%ProviderName%
+DriverVer=07/10/2026,1.0.0.0
+CatalogFile=VirtualUsbWinUsb.cat
+PnpLockdown=1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceDescription%=WinUsb_Install,USB\VID_CAFE&PID_4001
+
+[WinUsb_Install.NT]
+Include=winusb.inf
+Needs=WINUSB.NT
+
+[WinUsb_Install.NT.HW]
+AddReg=WinUsb_Interface_AddReg
+
+[WinUsb_Install.NT.Services]
+Include=winusb.inf
+Needs=WINUSB.NT.Services
+
+[WinUsb_Interface_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{B7F6A2B4-9853-4E5D-9B9A-61E4D42A7CA8}"
+
+[Strings]
+ProviderName="DeviceEmulator"
+ManufacturerName="DeviceEmulator"
+DeviceDescription="DeviceEmulator virtual USB bulk device"

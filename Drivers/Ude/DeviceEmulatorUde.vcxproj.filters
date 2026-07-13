@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{201A624C-ADDD-45C6-A973-B4390BB3B2D1}</UniqueIdentifier>
+      <Extensions>c;cc;cpp;cxx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{DBCC39B1-0AFA-40A7-BD89-A9D83D5B45F6}</UniqueIdentifier>
+      <Extensions>h;hpp</Extensions>
+    </Filter>
+    <Filter Include="Driver Files">
+      <UniqueIdentifier>{DD10BAAD-BFFE-48DD-8324-3E692FF56229}</UniqueIdentifier>
+      <Extensions>inf</Extensions>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="driver.c"><Filter>Source Files</Filter></ClCompile>
+    <ClInclude Include="driver.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="public.h"><Filter>Header Files</Filter></ClInclude>
+    <Inf Include="DeviceEmulatorUde.inf"><Filter>Driver Files</Filter></Inf>
+    <Inf Include="VirtualUsbWinUsb.inf"><Filter>Driver Files</Filter></Inf>
+  </ItemGroup>
+</Project>
