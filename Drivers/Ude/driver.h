@@ -5,6 +5,7 @@
 #include <usb.h>
 #include <usbioctl.h>
 #include <usbiodef.h>
+#include <wdfusb.h>
 #include <Udecx.h>
 
 #include "public.h"

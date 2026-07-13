@@ -13,6 +13,22 @@
 
 Контракт IOCTL находится в `public.h`; управляемые значения должны оставаться синхронизированными с константами в `Connections/UdeDeviceConnection.cs`.
 
+## Сборка и тестовая установка
+
+Запускайте сборку через 64-битный MSBuild, потому что WDK 28000 для Visual Studio 2026 поставляется как x64-комплект:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-Driver.ps1 -Configuration Debug
+```
+
+Для локальной тестовой установки откройте PowerShell от имени администратора:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-Driver.ps1 -TrustTestCertificate
+```
+
+Тестовая подпись предназначена только для разработки. Если Windows не загружает драйвер, потребуется включить `TESTSIGNING` и перезагрузить компьютер.
+
 ## Ограничения
 
 - один подключённый виртуальный USB device на экземпляр контроллера;

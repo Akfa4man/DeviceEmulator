@@ -1,3 +1,4 @@
+#include <initguid.h>
 #include "driver.h"
 
 static NTSTATUS ControllerCreateVirtualUsbDevice(
