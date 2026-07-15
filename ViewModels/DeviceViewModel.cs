@@ -57,7 +57,7 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
     {
         DeviceConnectionType.Com =>
             $"{_config.SerialDataBits}/{GetParityDisplayName(_config.SerialParity)}/{GetStopBitsDisplayName(_config.SerialStopBits)}",
-        DeviceConnectionType.Usb => "Bulk OUT 01 / IN 81",
+        DeviceConnectionType.Usb => "USB/IP OUT 01 / IN 81",
         _ => string.Empty
     };
 
