@@ -29,26 +29,43 @@ public sealed class UdpDeviceConnection : IDeviceConnection
     public Task StartAsync()
     {
         var endpoint = EndpointParser.ParseLocalNetworkEndpoint(_config.RequestEndpoint);
+        var responseEndpoint = _config.UseSeparateResponseEndpoint
+            ? EndpointParser.ParseLocalNetworkEndpoint(_config.ResponseEndpoint)
+            : (IPEndPoint?)null;
         var listener = new UdpClient(endpoint.AddressFamily);
+        UdpClient? sender = null;
 
         try
         {
             listener.Client.ExclusiveAddressUse = true;
             listener.Client.Bind(endpoint);
+
+            if (responseEndpoint is not null)
+            {
+                sender = new UdpClient(responseEndpoint.AddressFamily);
+                sender.Client.ExclusiveAddressUse = true;
+                sender.Client.Bind(responseEndpoint);
+            }
         }
         catch
         {
+            sender?.Dispose();
             listener.Dispose();
             throw;
         }
 
         _cts = new CancellationTokenSource();
         _listener = listener;
+        _sender = sender;
         _receiveLoopTask = Task.Run(() => ReceiveLoopAsync(_cts.Token));
+
+        var message = responseEndpoint is null
+            ? $"UDP: прослушивание {endpoint} запущено."
+            : $"UDP: прослушивание входа {endpoint} и порт ответа {responseEndpoint} запущены.";
 
         _logger.Log(
             LogCategory.ConnectionInfo,
-            $"UDP: прослушивание {endpoint} запущено.",
+            message,
             _config.Id,
             _config.Name);
 
@@ -116,9 +133,12 @@ public sealed class UdpDeviceConnection : IDeviceConnection
 
                 if (_config.UseSeparateResponseEndpoint)
                 {
-                    _sender ??= new UdpClient();
-                    var responseEndpoint = EndpointParser.ParseNetworkEndpoint(_config.ResponseEndpoint);
-                    await _sender.SendAsync(responseBytes, responseBytes.Length, responseEndpoint);
+                    if (_sender is null)
+                    {
+                        throw new InvalidOperationException("UDP: порт ответа не открыт.");
+                    }
+
+                    await _sender.SendAsync(responseBytes, responseBytes.Length, result.RemoteEndPoint);
                 }
                 else
                 {

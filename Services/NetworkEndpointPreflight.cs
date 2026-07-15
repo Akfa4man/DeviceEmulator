@@ -8,13 +8,30 @@ public static class NetworkEndpointPreflight
 {
     public static void EnsureCanOpenRequestEndpoint(DeviceConnectionType type, string requestEndpoint)
     {
+        EnsureCanOpenEndpoints(type, requestEndpoint, useSeparateResponseEndpoint: false, responseEndpoint: string.Empty);
+    }
+
+    public static void EnsureCanOpenEndpoints(
+        DeviceConnectionType type,
+        string requestEndpoint,
+        bool useSeparateResponseEndpoint,
+        string responseEndpoint)
+    {
         if (type is not (DeviceConnectionType.Tcp or DeviceConnectionType.Udp))
         {
             return;
         }
 
-        var endpoint = EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint);
+        EnsureCanOpenEndpoint(type, EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint));
 
+        if (useSeparateResponseEndpoint)
+        {
+            EnsureCanOpenEndpoint(type, EndpointParser.ParseLocalNetworkEndpoint(responseEndpoint));
+        }
+    }
+
+    private static void EnsureCanOpenEndpoint(DeviceConnectionType type, IPEndPoint endpoint)
+    {
         try
         {
             if (type == DeviceConnectionType.Tcp)

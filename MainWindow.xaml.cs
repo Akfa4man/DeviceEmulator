@@ -192,7 +192,11 @@ public partial class MainWindow : Window
             config = BuildConfigFromForm(selectedDevice?.Id ?? Guid.NewGuid());
             if (selectedDevice is null)
             {
-                NetworkEndpointPreflight.EnsureCanOpenRequestEndpoint(config.Type, config.RequestEndpoint);
+                NetworkEndpointPreflight.EnsureCanOpenEndpoints(
+                    config.Type,
+                    config.RequestEndpoint,
+                    config.UseSeparateResponseEndpoint,
+                    config.ResponseEndpoint);
             }
 
             PrepareConfigForSave(config, selectedDevice);
@@ -294,6 +298,11 @@ public partial class MainWindow : Window
     private void TypeComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         UpdateConnectionPanels();
+    }
+
+    private void UseSeparateNetworkPortsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateNetworkResponsePortState();
     }
 
     private void LogCategoryComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -503,8 +512,10 @@ public partial class MainWindow : Window
 
         var createVirtualSerialPair = type == DeviceConnectionType.Com;
         var requestEndpoint = BuildRequestEndpoint(type);
-        var useSeparateResponse = false;
-        var responseEndpoint = string.Empty;
+        var useSeparateResponse = IsNetworkType(type) && UseSeparateNetworkPortsCheckBox.IsChecked == true;
+        var responseEndpoint = useSeparateResponse
+            ? BuildNetworkResponseEndpoint()
+            : string.Empty;
         var virtualSerialPeerEndpoint = createVirtualSerialPair
             ? BuildVirtualSerialPeerEndpoint()
             : string.Empty;
@@ -772,13 +783,19 @@ public partial class MainWindow : Window
         {
             case DeviceConnectionType.Tcp:
             case DeviceConnectionType.Udp:
-                EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint);
+            {
+                var requestNetworkEndpoint = EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint);
                 if (useSeparateResponse)
                 {
-                    EndpointParser.ParseNetworkEndpoint(responseEndpoint);
+                    var responseNetworkEndpoint = EndpointParser.ParseLocalNetworkEndpoint(responseEndpoint);
+                    if (requestNetworkEndpoint.Port == responseNetworkEndpoint.Port)
+                    {
+                        throw new InvalidOperationException("Для TCP/UDP укажите разные порты входа и выхода.");
+                    }
                 }
 
                 break;
+            }
             case DeviceConnectionType.Com:
                 var requestSerialEndpoint = EndpointParser.ParseSerialEndpoint(requestEndpoint);
                 ValidateSerialSettings(serialDataBits, serialStopBits);
@@ -845,6 +862,17 @@ public partial class MainWindow : Window
                 UsbDeviceIdentity.Parse(UsbProductIdTextBox.Text, "USB PID")),
             _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
         };
+    }
+
+    private string BuildNetworkResponseEndpoint()
+    {
+        return BuildNetworkEndpoint(
+            RequestIp1TextBox,
+            RequestIp2TextBox,
+            RequestIp3TextBox,
+            RequestIp4TextBox,
+            ResponseNetworkPortTextBox,
+            "ответа");
     }
 
     private string BuildVirtualSerialPeerEndpoint()
@@ -976,7 +1004,15 @@ public partial class MainWindow : Window
         SerialRequestPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
         UsbRequestPanel.Visibility = isUsb ? Visibility.Visible : Visibility.Collapsed;
 
+        UseSeparateNetworkPortsCheckBox.IsEnabled = isNetwork;
+        UpdateNetworkResponsePortState();
         UpdateSerialPanelState();
+    }
+
+    private void UpdateNetworkResponsePortState()
+    {
+        ResponseNetworkPortTextBox.IsEnabled =
+            IsNetworkType(GetSelectedConnectionType()) && UseSeparateNetworkPortsCheckBox.IsChecked == true;
     }
 
     private void ResetEndpointFields()
@@ -989,6 +1025,7 @@ public partial class MainWindow : Window
             RequestIp3TextBox,
             RequestIp4TextBox,
             RequestNetworkPortTextBox);
+        ResetNetworkResponseEndpointFields();
 
         SerialRequestPortTextBox.Clear();
         SerialBaudRateTextBox.Text = "9600";
@@ -1012,6 +1049,17 @@ public partial class MainWindow : Window
                 RequestIp3TextBox,
                 RequestIp4TextBox,
                 RequestNetworkPortTextBox);
+
+            if (config.UseSeparateResponseEndpoint)
+            {
+                UseSeparateNetworkPortsCheckBox.IsChecked = true;
+                LoadNetworkResponsePortField(config.ResponseEndpoint);
+            }
+            else
+            {
+                ResetNetworkResponseEndpointFields();
+            }
+
             return;
         }
 
@@ -1026,6 +1074,27 @@ public partial class MainWindow : Window
             UsbVendorIdTextBox.Text = config.UsbVendorId.ToString("X4", CultureInfo.InvariantCulture);
             UsbProductIdTextBox.Text = config.UsbProductId.ToString("X4", CultureInfo.InvariantCulture);
         }
+    }
+
+    private void ResetNetworkResponseEndpointFields()
+    {
+        UseSeparateNetworkPortsCheckBox.IsChecked = false;
+        ResponseNetworkPortTextBox.Clear();
+        UpdateNetworkResponsePortState();
+    }
+
+    private void LoadNetworkResponsePortField(string endpoint)
+    {
+        try
+        {
+            ResponseNetworkPortTextBox.Text = EndpointParser.ParseLocalPort(endpoint).ToString(CultureInfo.InvariantCulture);
+        }
+        catch
+        {
+            ResponseNetworkPortTextBox.Clear();
+        }
+
+        UpdateNetworkResponsePortState();
     }
 
     private static void LoadNetworkEndpointFields(

@@ -84,6 +84,9 @@
                         <DataGridTextColumn Header="Вход"
                                             Binding="{Binding RequestEndpointDisplay}"
                                             Width="1.25*" />
+                        <DataGridTextColumn Header="Выход"
+                                            Binding="{Binding ResponseEndpointDisplay}"
+                                            Width="1.1*" />
                         <DataGridTextColumn Header="Параметры"
                                             Binding="{Binding SerialSettingsDisplay}"
                                             Width="0.8*" />
@@ -146,26 +149,42 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
-                               Text="TCP/UDP вход:"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                    <WrapPanel Grid.Column="1"
-                               VerticalAlignment="Center">
-                        <TextBlock Text="IP:" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="RequestIp1TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="RequestIp2TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="RequestIp3TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="RequestIp4TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
-                        <TextBlock Text="Порт:" Style="{StaticResource EndpointPartLabelStyle}" />
-                        <TextBox x:Name="RequestNetworkPortTextBox"
-                                 Width="68"
-                                 Margin="0"
-                                 GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
-                                 PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
-                    </WrapPanel>
+                               Text="TCP/UDP:"
+                               VerticalAlignment="Top"
+                               Margin="0,3,8,0" />
+                    <StackPanel Grid.Column="1">
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="IP:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="RequestIp1TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                            <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="RequestIp2TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                            <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="RequestIp3TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                            <TextBlock Text="." Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="RequestIp4TextBox" Style="{StaticResource IpPartTextBoxStyle}" />
+                            <TextBlock Text="Порт приёма:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="RequestNetworkPortTextBox"
+                                     Width="68"
+                                     Margin="0"
+                                     GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                     PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
+                        </WrapPanel>
+                        <WrapPanel Margin="0,7,0,0"
+                                   VerticalAlignment="Center">
+                            <CheckBox x:Name="UseSeparateNetworkPortsCheckBox"
+                                      Content="Разные порты приём-ответ"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,12,0"
+                                      Checked="UseSeparateNetworkPortsCheckBox_Changed"
+                                      Unchecked="UseSeparateNetworkPortsCheckBox_Changed" />
+                            <TextBlock Text="Порт ответа:" Style="{StaticResource EndpointPartLabelStyle}" />
+                            <TextBox x:Name="ResponseNetworkPortTextBox"
+                                     Width="68"
+                                     Margin="0"
+                                     GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                     PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
+                        </WrapPanel>
+                    </StackPanel>
                 </Grid>
 
                 <Grid x:Name="SerialRequestPanel"

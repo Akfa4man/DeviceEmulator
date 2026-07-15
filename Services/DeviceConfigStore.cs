@@ -32,13 +32,25 @@ public sealed class DeviceConfigStore
                 config.Id = Guid.NewGuid();
             }
 
-            config.UseSeparateResponseEndpoint = false;
-            config.ResponseEndpoint = string.Empty;
+            NormalizeResponseEndpoint(config);
             NormalizeUsbIdentity(config);
             NormalizeResponseTable(config);
         }
 
         return configs;
+    }
+
+    private static void NormalizeResponseEndpoint(DeviceConfig config)
+    {
+        if (config.Type is DeviceConnectionType.Tcp or DeviceConnectionType.Udp
+            && config.UseSeparateResponseEndpoint
+            && !string.IsNullOrWhiteSpace(config.ResponseEndpoint))
+        {
+            return;
+        }
+
+        config.UseSeparateResponseEndpoint = false;
+        config.ResponseEndpoint = string.Empty;
     }
 
     private static void NormalizeUsbIdentity(DeviceConfig config)
