@@ -1,0 +1,52 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=USB
+ClassGuid={36fc9e60-c465-11cf-8056-444553540000}
+Provider=%ProviderName%
+DriverVer=07/10/2026,1.0.0.0
+CatalogFile=DeviceEmulatorUde.cat
+PnpLockdown=1
+
+[DestinationDirs]
+DefaultDestDir=13
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+DeviceEmulatorUde.sys=1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NTamd64.10.0...16299
+
+[Standard.NTamd64.10.0...16299]
+%DeviceDescription%=Device_Install,Root\DeviceEmulatorUde
+
+[Device_Install.NT]
+CopyFiles=DriverCopyFiles
+
+[DriverCopyFiles]
+DeviceEmulatorUde.sys
+
+[Device_Install.NT.Services]
+AddService=DeviceEmulatorUde,0x00000002,DeviceEmulatorUde_Service
+
+[DeviceEmulatorUde_Service]
+DisplayName=%ServiceDescription%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\DeviceEmulatorUde.sys
+
+[Device_Install.NT.Wdf]
+KmdfService=DeviceEmulatorUde,DeviceEmulatorUde_Wdf
+
+[DeviceEmulatorUde_Wdf]
+KmdfLibraryVersion=1.15
+
+[Strings]
+ProviderName="DeviceEmulator"
+ManufacturerName="DeviceEmulator"
+DeviceDescription="DeviceEmulator UdeCx USB host controller"
+ServiceDescription="DeviceEmulator UdeCx controller"
+DiskName="DeviceEmulator UdeCx installation media"

@@ -178,13 +178,13 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SerialRequestLabelTextBlock"
                                Grid.Column="0"
-                               Text="COM/USB вход:"
+                               Text="COM-пара:"
                                VerticalAlignment="Top"
                                Margin="0,3,8,0" />
                     <StackPanel Grid.Column="1">
                         <WrapPanel VerticalAlignment="Center">
                             <TextBlock x:Name="SerialRequestPortLabelTextBlock"
-                                       Text="Порт: COM"
+                                       Text="Порт эмулятора: COM"
                                        Style="{StaticResource EndpointPartLabelStyle}" />
                             <TextBox x:Name="SerialRequestPortTextBox"
                                      Style="{StaticResource EndpointFieldTextBoxStyle}" />
@@ -225,6 +225,35 @@
                                       SelectedValuePath="Value" />
                         </WrapPanel>
                     </StackPanel>
+                </Grid>
+
+                <Grid x:Name="UsbRequestPanel"
+                      Grid.Row="2"
+                      Grid.ColumnSpan="2"
+                      Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="USB/IP:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="VID: 0x" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="UsbVendorIdTextBox"
+                                 Width="64"
+                                 MaxLength="6"
+                                 Margin="0,0,12,0"
+                                 GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                 PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
+                        <TextBlock Text="PID: 0x" Style="{StaticResource EndpointPartLabelStyle}" />
+                        <TextBox x:Name="UsbProductIdTextBox"
+                                 Width="64"
+                                 MaxLength="6"
+                                 GotKeyboardFocus="EndpointTextBox_GotKeyboardFocus"
+                                 PreviewMouseLeftButtonDown="EndpointTextBox_PreviewMouseLeftButtonDown" />
+                    </WrapPanel>
                 </Grid>
 
                 <Grid Grid.Row="5"

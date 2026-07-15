@@ -511,6 +511,12 @@ public partial class MainWindow : Window
         var serialDataBits = GetSelectedSerialDataBits();
         var serialParity = GetSelectedSerialParity();
         var serialStopBits = GetSelectedSerialStopBits();
+        var usbVendorId = type == DeviceConnectionType.Usb
+            ? UsbDeviceIdentity.Parse(UsbVendorIdTextBox.Text, "USB VID")
+            : DeviceConfig.DefaultUsbVendorId;
+        var usbProductId = type == DeviceConnectionType.Usb
+            ? UsbDeviceIdentity.Parse(UsbProductIdTextBox.Text, "USB PID")
+            : DeviceConfig.DefaultUsbProductId;
         var responseTable = BuildResponseTable();
 
         ValidateEndpoint(
@@ -521,7 +527,9 @@ public partial class MainWindow : Window
             createVirtualSerialPair,
             virtualSerialPeerEndpoint,
             serialDataBits,
-            serialStopBits);
+            serialStopBits,
+            usbVendorId,
+            usbProductId);
 
         return new DeviceConfig
         {
@@ -536,6 +544,8 @@ public partial class MainWindow : Window
             SerialDataBits = serialDataBits,
             SerialParity = serialParity,
             SerialStopBits = serialStopBits,
+            UsbVendorId = usbVendorId,
+            UsbProductId = usbProductId,
             ResponseTable = responseTable,
             ResponseText = responseTable.FirstOrDefault(row => string.IsNullOrEmpty(row.RequestText))?.ResponseText ?? string.Empty
         };
@@ -754,7 +764,9 @@ public partial class MainWindow : Window
         bool createVirtualSerialPair,
         string virtualSerialPeerEndpoint,
         int serialDataBits,
-        StopBits serialStopBits)
+        StopBits serialStopBits,
+        ushort usbVendorId,
+        ushort usbProductId)
     {
         switch (type)
         {
@@ -768,7 +780,6 @@ public partial class MainWindow : Window
 
                 break;
             case DeviceConnectionType.Com:
-            case DeviceConnectionType.Usb:
                 var requestSerialEndpoint = EndpointParser.ParseSerialEndpoint(requestEndpoint);
                 ValidateSerialSettings(serialDataBits, serialStopBits);
                 if (useSeparateResponse)
@@ -786,6 +797,13 @@ public partial class MainWindow : Window
                     {
                         throw new InvalidOperationException("Для виртуальной COM-пары укажите два разных порта.");
                     }
+                }
+
+                break;
+            case DeviceConnectionType.Usb:
+                if (usbVendorId == 0 || usbProductId == 0)
+                {
+                    throw new InvalidOperationException("USB VID и PID должны быть в диапазоне 0001-FFFF.");
                 }
 
                 break;
@@ -818,10 +836,13 @@ public partial class MainWindow : Window
                 RequestIp4TextBox,
                 RequestNetworkPortTextBox,
                 "запроса"),
-            DeviceConnectionType.Com or DeviceConnectionType.Usb => BuildSerialEndpoint(
+            DeviceConnectionType.Com => BuildSerialEndpoint(
                 SerialRequestPortTextBox,
                 SerialBaudRateTextBox,
                 "запроса"),
+            DeviceConnectionType.Usb => UsbDeviceIdentity.Format(
+                UsbDeviceIdentity.Parse(UsbVendorIdTextBox.Text, "USB VID"),
+                UsbDeviceIdentity.Parse(UsbProductIdTextBox.Text, "USB PID")),
             _ => throw new NotSupportedException($"Тип соединения {type} не поддерживается.")
         };
     }
@@ -887,7 +908,7 @@ public partial class MainWindow : Window
         var portNumber = NormalizeComPortNumber(portTextBox.Text, endpointRole);
         if (string.IsNullOrWhiteSpace(portNumber))
         {
-            throw new InvalidOperationException($"Укажите номер COM/USB порта {endpointRole}.");
+            throw new InvalidOperationException($"Укажите номер COM-порта {endpointRole}.");
         }
 
         var baudRateText = baudRateTextBox.Text.Trim();
@@ -899,7 +920,7 @@ public partial class MainWindow : Window
         if (!int.TryParse(baudRateText, NumberStyles.None, CultureInfo.InvariantCulture, out var baudRate)
             || baudRate <= 0)
         {
-            throw new InvalidOperationException($"Скорость COM/USB порта {endpointRole} должна быть положительным числом.");
+            throw new InvalidOperationException($"Скорость COM-порта {endpointRole} должна быть положительным числом.");
         }
 
         var endpoint = $"COM{portNumber}:{baudRate}";
@@ -938,7 +959,7 @@ public partial class MainWindow : Window
         if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var portNumber)
             || portNumber <= 0)
         {
-            throw new InvalidOperationException($"COM/USB порт {endpointRole} должен быть положительным числом, например 7.");
+            throw new InvalidOperationException($"COM-порт {endpointRole} должен быть положительным числом, например 7.");
         }
 
         return portNumber.ToString(CultureInfo.InvariantCulture);
@@ -949,11 +970,11 @@ public partial class MainWindow : Window
         var type = GetSelectedConnectionType();
         var isNetwork = IsNetworkType(type);
         var isSerial = IsSerialType(type);
+        var isUsb = type == DeviceConnectionType.Usb;
 
         NetworkRequestPanel.Visibility = isNetwork ? Visibility.Visible : Visibility.Collapsed;
         SerialRequestPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
-        SerialRequestLabelTextBlock.Text = type == DeviceConnectionType.Com ? "COM-пара:" : "USB-serial:";
-        SerialRequestPortLabelTextBlock.Text = type == DeviceConnectionType.Com ? "Порт эмулятора: COM" : "Порт: COM";
+        UsbRequestPanel.Visibility = isUsb ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateSerialPanelState();
     }
@@ -975,6 +996,8 @@ public partial class MainWindow : Window
         SerialDataBitsComboBox.SelectedValue = 8;
         SerialParityComboBox.SelectedValue = Parity.None;
         SerialStopBitsComboBox.SelectedValue = StopBits.One;
+        UsbVendorIdTextBox.Text = DeviceConfig.DefaultUsbVendorId.ToString("X4", CultureInfo.InvariantCulture);
+        UsbProductIdTextBox.Text = DeviceConfig.DefaultUsbProductId.ToString("X4", CultureInfo.InvariantCulture);
     }
 
     private void LoadRequestEndpointFields(DeviceConfig config)
@@ -995,6 +1018,13 @@ public partial class MainWindow : Window
         if (IsSerialType(config.Type))
         {
             LoadSerialEndpointFields(config.RequestEndpoint, SerialRequestPortTextBox, SerialBaudRateTextBox);
+            return;
+        }
+
+        if (config.Type == DeviceConnectionType.Usb)
+        {
+            UsbVendorIdTextBox.Text = config.UsbVendorId.ToString("X4", CultureInfo.InvariantCulture);
+            UsbProductIdTextBox.Text = config.UsbProductId.ToString("X4", CultureInfo.InvariantCulture);
         }
     }
 
@@ -1128,7 +1158,7 @@ public partial class MainWindow : Window
 
     private static bool IsSerialType(DeviceConnectionType type)
     {
-        return type is DeviceConnectionType.Com or DeviceConnectionType.Usb;
+        return type == DeviceConnectionType.Com;
     }
 
     private void LoadForm(DeviceViewModel device)
