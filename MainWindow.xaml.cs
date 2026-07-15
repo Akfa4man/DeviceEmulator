@@ -192,7 +192,11 @@ public partial class MainWindow : Window
             config = BuildConfigFromForm(selectedDevice?.Id ?? Guid.NewGuid());
             if (selectedDevice is null)
             {
-                NetworkEndpointPreflight.EnsureCanOpenRequestEndpoint(config.Type, config.RequestEndpoint);
+                NetworkEndpointPreflight.EnsureCanOpenEndpoints(
+                    config.Type,
+                    config.RequestEndpoint,
+                    config.UseSeparateResponseEndpoint,
+                    config.ResponseEndpoint);
             }
 
             PrepareConfigForSave(config, selectedDevice);
@@ -783,7 +787,7 @@ public partial class MainWindow : Window
                 var requestNetworkEndpoint = EndpointParser.ParseLocalNetworkEndpoint(requestEndpoint);
                 if (useSeparateResponse)
                 {
-                    var responseNetworkEndpoint = EndpointParser.ParseNetworkEndpoint(responseEndpoint);
+                    var responseNetworkEndpoint = EndpointParser.ParseLocalNetworkEndpoint(responseEndpoint);
                     if (requestNetworkEndpoint.Port == responseNetworkEndpoint.Port)
                     {
                         throw new InvalidOperationException("Для TCP/UDP укажите разные порты входа и выхода.");
