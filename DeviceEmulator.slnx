@@ -1,4 +1,4 @@
 <Solution>
   <Project Path="DeviceEmulator.csproj" />
-  <Project Path="Drivers/Ude/DeviceEmulatorUde.vcxproj" />
+  <Project Path="Drivers/Ude/DeviceEmulatorUde.vcxproj" Id="4fcbb763-b254-4f87-82ca-e02fd10e15dd" />
 </Solution>

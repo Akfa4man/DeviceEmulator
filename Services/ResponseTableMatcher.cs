@@ -6,14 +6,49 @@ public static class ResponseTableMatcher
 {
     public static string GetResponse(DeviceConfig config, string requestText)
     {
-        foreach (var entry in config.ResponseTable)
+        var requests = requestText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var response = new System.Text.StringBuilder();
+
+        foreach (string request in requests)
         {
-            if (string.Equals(entry.RequestText ?? string.Empty, requestText, StringComparison.Ordinal))
+            foreach (var entry in config.ResponseTable)
             {
-                return entry.ResponseText ?? string.Empty;
+                if (string.Equals(
+                    (entry.RequestText ?? string.Empty).TrimEnd('\r', '\n'),
+                    request,
+                    StringComparison.Ordinal))
+                {
+                    response.Append(DecodeEscapes(entry.ResponseText ?? string.Empty));
+                    break;
+                }
             }
         }
 
-        return string.Empty;
+        return response.ToString();
+    }
+
+    private static string DecodeEscapes(string value)
+    {
+        var result = new System.Text.StringBuilder(value.Length);
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (value[index] != '\\' || index + 1 >= value.Length)
+            {
+                result.Append(value[index]);
+                continue;
+            }
+
+            result.Append(value[++index] switch
+            {
+                'r' => '\r',
+                'n' => '\n',
+                't' => '\t',
+                '\\' => '\\',
+                var character => character,
+            });
+        }
+
+        return result.ToString();
     }
 }
